@@ -1109,3 +1109,69 @@ func TestFailedTurnTellsTheLead(t *testing.T) {
 		t.Fatalf("gate failure: %d engine mails to a lead in all, %d operator notices; want no new mail and one notice", n, len(sunk))
 	}
 }
+
+// The admin retries a worker whose turn failed (piggery retry): an idle one gets the engine mail
+// "Continue." and is woken; one in a turn is refused; a stopped one is resumed in its session and
+// reads the mail first.
+func TestAdminRetry(t *testing.T) {
+	f := newAgentFixture(t)
+	var notified []string
+	core.WithNotify(func(id string) { notified = append(notified, id) })(f.e)
+	spawned, err := f.e.Agent(ctx, f.lead, core.AgentArgs{Action: core.AgentSpawn, Role: "worker", Name: "w1", Task: "build it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := f.e.Authenticate(ctx, spawned.ParticipantID, f.rt.starts[0].Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := func(a core.HarnessEventArgs) {
+		t.Helper()
+		if _, err := f.e.HarnessEvent(ctx, w, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retries := func(c core.Caller) (n int) {
+		t.Helper()
+		d, err := f.e.Inbox(ctx, c, core.InboxArgs{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range d {
+			if m.From == "engine" && m.Kind == "retry" && m.Body == "Continue." {
+				n++
+			}
+		}
+		return n
+	}
+	ev(core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: "t1"})
+	ev(core.HarnessEventArgs{Event: core.HarnessTurnEnd, PromptID: "t1", Outcome: core.HarnessOutcomeFailed, Error: "overloaded"})
+	notified = nil
+	if _, err := f.e.Retry(ctx, core.AdminTarget{Target: "w1"}); err != nil || !slices.Contains(notified, spawned.ParticipantID) {
+		t.Fatalf("retry of an idle worker: %v, woken %v; want it woken", err, notified)
+	}
+	if n := retries(w); n != 1 {
+		t.Fatalf("%d retry mails; want 1", n)
+	}
+
+	ev(core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: "t2"})
+	if _, err := f.e.Retry(ctx, core.AdminTarget{Target: "w1"}); err == nil || !strings.Contains(err.Error(), "working") {
+		t.Fatalf("retry of a worker in a turn: %v; want refused", err)
+	}
+
+	if _, err := f.e.Agent(ctx, f.lead, core.AgentArgs{Action: core.AgentStop, Target: "w1"}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.e.Retry(ctx, core.AdminTarget{Target: "w1"})
+	if err != nil || r.RunID == spawned.RunID || len(f.rt.starts) != 2 || !f.rt.starts[1].Resume {
+		t.Fatalf("retry of a stopped worker = %+v, %v, starts %+v; want its session resumed", r, err, f.rt.starts)
+	}
+	again := f.rt.starts[1]
+	w2, err := f.e.Authenticate(ctx, again.ParticipantID, again.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := retries(w2); n != 2 { // no turn finished on the first: it waits too
+		t.Fatalf("after the resume %d retry mails; want 2, the first and the one sent with the resume", n)
+	}
+}

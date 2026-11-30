@@ -183,6 +183,8 @@ func (e *env) root() *cobra.Command {
 			"piggery kill w1\npiggery x w1", authAdmin, e.killCmd), "x"),
 		e.cmd("resume <worker> [--team T]", "Start a stopped worker again in its session (its model, thinking, harness)", grpStepIn,
 			"piggery resume w1", authAdmin, e.resumeCmd),
+		e.cmd("retry <worker> [--team T]", "Tell a worker whose turn stopped on an error to go on: it gets the mail \"Continue.\" (a stopped worker is resumed first)", grpStepIn,
+			"piggery retry w1", authAdmin, e.retryCmd),
 		e.cmd("model <worker> [<provider/model>] [--thinking L] [--team T]", "Switch a worker's model or thinking level now, or at its resume", grpStepIn,
 			"piggery model w1 HP/kimi-k3 --thinking high", authAdmin, e.model),
 		e.cmd("release <msg_id>", "Deliver a message held by a limit", grpStepIn,

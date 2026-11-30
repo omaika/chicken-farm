@@ -58,6 +58,15 @@ func (e *env) top(args []string) error {
 		_, err = kc.CallInto(proto.VerbKill, core.AdminTarget{Target: id}, &core.AgentResult{})
 		return err
 	}
+	tm.retry = func(id string) error {
+		kc, err := e.connect()
+		if err != nil {
+			return err
+		}
+		defer kc.Close()
+		_, err = kc.CallInto(proto.VerbRetry, core.AdminTarget{Target: id}, &core.AgentResult{})
+		return err
+	}
 	own := func(f func(c *Client) error) error { // its own connection: the model's is busy with the next fetch
 		kc, err := e.connect()
 		if err != nil {
@@ -117,6 +126,7 @@ type topModel struct {
 	err     error // a daemon error ends top with it
 
 	kill     func(id string) error // kills a worker (the same verb as `piggery kill`, on a connection of its own)
+	retry    func(id string) error // tells a worker to continue (`piggery retry`, on a connection of its own)
 	killing  killAsk               // the worker `x` asked about, until y or another key
 	killNote string                // the answer to the last `x`, until the next key
 
@@ -142,6 +152,9 @@ const topSaveLogs = time.Minute
 type killAsk struct{ id, name string }
 
 // killed is the result of a kill.
+// retried is the result of a retry: the text to show.
+type retried struct{ note string }
+
 type killed struct {
 	name string
 	err  error
@@ -167,10 +180,10 @@ func newTopModel(c *Client, dir string) *topModel {
 
 // topKeys are top's keys; the footer shows the short list, ? the full one.
 type topKeys struct {
-	Next, Prev, Up, Down, Preview, Pane, Close, Events, Notices, Filter, Mouse, Kill, Help, Quit key.Binding
-	PgUp, PgDown, Home, End                                                                      key.Binding // ? only
-	Model                                                                                        key.Binding
-	mouseOn                                                                                      bool // what the m entry says
+	Next, Prev, Up, Down, Preview, Pane, Close, Events, Notices, Filter, Mouse, Kill, Retry, Help, Quit key.Binding
+	PgUp, PgDown, Home, End                                                                             key.Binding // ? only
+	Model                                                                                               key.Binding
+	mouseOn                                                                                             bool // what the m entry says
 }
 
 func newTopKeys() topKeys {
@@ -190,6 +203,7 @@ func newTopKeys() topKeys {
 		Filter:  b([]string{"f"}, "f", "status filter: all, working, waiting, idle, gone"),
 		Mouse:   b([]string{"m"}, "m", "mouse"),
 		Kill:    b([]string{"x"}, "x", "kill worker"),
+		Retry:   b([]string{"r"}, "r", "retry worker (stopped on an error): mail it \"Continue.\""),
 		Model:   b([]string{"M"}, "M", "model"),
 		Help:    b([]string{"?"}, "?", "help"),
 		Quit:    b([]string{"q", "ctrl+c"}, "q", "quit"),
@@ -214,7 +228,8 @@ func (k topKeys) act() []key.Binding {
 	mouse := key.NewBinding(key.WithKeys("m"), key.WithHelp("m", fmt.Sprintf("%-9s", "mouse "+onOff(k.mouseOn))))
 	all := key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "all keys"))
 	kill := key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "kill"))
-	return []key.Binding{kill, k.Model, k.Events, k.Notices, mouse, all, k.Quit} // M next to x: the footer drops entries from the end, and these two are the actions on a worker
+	retry := key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "retry"))
+	return []key.Binding{kill, retry, k.Model, k.Events, k.Notices, mouse, all, k.Quit} // the actions on a worker first: the footer drops entries from the end
 }
 
 func onOff(on bool) string {
@@ -226,7 +241,7 @@ func onOff(on bool) string {
 
 func (k topKeys) FullHelp() [][]key.Binding {
 	k.Mouse.SetHelp("m", "mouse "+onOff(k.mouseOn)+" (off: select text)")
-	return [][]key.Binding{{k.Next, k.Prev}, {k.Down, k.PgUp, k.Home}, {k.Preview, k.Pane, k.Close}, {k.Events, k.Notices, k.Filter, k.Mouse, k.Kill, k.Model, k.Help, k.Quit}}
+	return [][]key.Binding{{k.Next, k.Prev}, {k.Down, k.PgUp, k.Home}, {k.Preview, k.Pane, k.Close}, {k.Events, k.Notices, k.Filter, k.Mouse, k.Kill, k.Retry, k.Model, k.Help, k.Quit}}
 }
 
 // tailState follows one log incrementally: a worker's run log or a session's transcript.
@@ -346,6 +361,8 @@ func (m *topModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+	case retried:
+		m.killNote = msg.note
 	case killed:
 		m.killNote = "killed " + msg.name
 		if msg.err != nil {
@@ -368,6 +385,8 @@ func (m *topModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case key.Matches(msg, k.Kill):
 			m.askKill()
+		case key.Matches(msg, k.Retry):
+			return m, m.retrySel()
 		case key.Matches(msg, k.Model): // the picker without the mouse, for the selected worker when its model can change
 			if mem, team := m.selMember(); mem != nil && view.Pickable(*mem, team.ID, m.ps.Closed) {
 				return m, m.openPicker(*mem)
@@ -761,6 +780,31 @@ func (m *topModel) askKill() {
 		}
 	}
 	m.killNote = view.KillNote(name, false, "")
+}
+
+// retrySel is `r`: tell the selected worker to continue, in the background (no question: it only
+// gets a mail), or say why it cannot be; the daemon refuses a worker in a turn.
+func (m *topModel) retrySel() tea.Cmd {
+	mem, _ := m.selMember()
+	switch {
+	case mem == nil:
+		m.killNote = "select a worker to retry"
+		return nil
+	case !mem.Headless:
+		m.killNote = mem.Name + " is not a headless worker: type in its own window"
+		return nil
+	}
+	m.killNote = "retrying " + mem.Name + "…"
+	retry, id, name := m.retry, mem.ID, mem.Name
+	return func() tea.Msg {
+		if retry == nil {
+			return retried{"retry " + name + ": no connection"}
+		}
+		if err := retry(id); err != nil {
+			return retried{"retry " + name + ": " + err.Error()}
+		}
+		return retried{"told " + name + " to continue"}
+	}
 }
 
 // killCmd kills ask's worker in the background and reports the result as a killed message.

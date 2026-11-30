@@ -465,7 +465,7 @@ func (s *server) handle(ctx context.Context, cn *conn, req proto.Request) proto.
 			return r, err
 		})
 	case proto.VerbTeamUp, proto.VerbJoin, proto.VerbLog, proto.VerbRelease,
-		proto.VerbWhy, proto.VerbDoctor, proto.VerbLabels, proto.VerbTeamDown, proto.VerbTeamMigrate, proto.VerbGC, proto.VerbPs, proto.VerbTail, proto.VerbShutdown, proto.VerbAbort, proto.VerbKill, proto.VerbResume, proto.VerbModel, proto.VerbModels, proto.VerbMail, proto.VerbTasks:
+		proto.VerbWhy, proto.VerbDoctor, proto.VerbLabels, proto.VerbTeamDown, proto.VerbTeamMigrate, proto.VerbGC, proto.VerbPs, proto.VerbTail, proto.VerbShutdown, proto.VerbAbort, proto.VerbKill, proto.VerbResume, proto.VerbRetry, proto.VerbModel, proto.VerbModels, proto.VerbMail, proto.VerbTasks:
 		if !s.isAdmin(req.AdminToken) {
 			return errResponse(req.ID, s.unauthorized(req.Verb, "admin token required"))
 		}
@@ -505,6 +505,8 @@ func (s *server) handle(ctx context.Context, cn *conn, req proto.Request) proto.
 			return call(req, func(a core.AdminTarget) (any, error) { return s.eng.Kill(ctx, a) })
 		case proto.VerbResume:
 			return call(req, func(a core.AdminTarget) (any, error) { return s.eng.Resume(ctx, a) })
+		case proto.VerbRetry:
+			return call(req, func(a core.AdminTarget) (any, error) { return s.eng.Retry(ctx, a) })
 		case proto.VerbModel:
 			return call(req, func(a core.ModelArgs) (any, error) { return s.eng.SetModel(ctx, a) })
 		case proto.VerbModels:

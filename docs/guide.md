@@ -65,11 +65,12 @@ piggery abort w1              # cancel its current turn (like Esc); it stays ali
 piggery model w1 HP/kimi-k3   # its model from the next turn; --thinking high for the level
 piggery kill w1               # stop its process now (short: piggery x w1; in top: x, then y)
 piggery resume w1             # start a stopped worker again in its session
+piggery retry w1              # its turn failed on an outage: mail it "Continue." (in top: r)
 piggery team down demo        # close a team: workers stopped, nothing is acked
 ```
 
 The target is a name or an id (`--team T` when a name is in several teams). `ps` and `top` only
-read, except `x` in `top`. In `top`, a member's current task sits under its name: the latest mail marked as an
+read, except `x` and `r` in `top`. In `top`, a member's current task sits under its name: the latest mail marked as an
 assignment from whoever it reports to, and whether it handed back.
 Gone members with nobody live below them fold into one `✗ N gone` line per team (`ps` too); `enter`
 on a team or on that line folds or opens it, and `top` remembers it.

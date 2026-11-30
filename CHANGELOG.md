@@ -7,6 +7,11 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- New: `piggery retry <worker>` (and `r` in `top`) tells a worker whose turn stopped on an error
+  its harness gave up on (a network or provider outage) to go on: it gets one engine mail,
+  `Continue.`, kind `retry`, in the same session. A stopped worker is resumed first, under the
+  limits of `piggery resume`; a worker in a turn is refused. Until now an idle worker could only be
+  told to go on by a member's mail. From sting8k/piggery v0.14.0.
 - `gc` (and the daemon's own gc) now cuts the run logs of workers gone over 7 days in teams that are
   still open, and of gone solos: older runs are deleted, the last keeps its final 1000 records (at
   most 5 MB) and 64 KB of stderr. What the dropped records said about context and turns stays in
