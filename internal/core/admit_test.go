@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -84,5 +86,68 @@ func TestAdmit(t *testing.T) {
 	}
 	if !slices.Equal(pushed, []string{b.ParticipantID}) {
 		t.Fatalf("role pushes = %v", pushed)
+	}
+}
+
+// stopsOnlyStarted is a driver whose Stop knows only the workers it started, as the real one: a
+// person's session has no process the daemon could stop.
+type stopsOnlyStarted struct{ *fakeRuntime }
+
+func (s stopsOnlyStarted) Stop(ctx context.Context, id string) (core.Exit, error) {
+	for _, st := range s.starts {
+		if st.ParticipantID == id {
+			return s.fakeRuntime.Stop(ctx, id)
+		}
+	}
+	return core.Exit{}, errors.New("no worker for participant " + id)
+}
+
+// An admitted session stays the person's (#19): its admitter's agent stop refuses it, so its own
+// next turn is still its run's, and once the person closed it agent resume refuses it too, so the
+// daemon never runs that conversation a second time as a headless worker.
+func TestAgentStopAndResumeRefuseAnAdmittedSession(t *testing.T) {
+	db, err := store.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const man = "template: m\nauto_join_role: head\nroles:\n  head: {tools: [send, inbox, who, agent], can_spawn: [member]}\n" +
+		"  member: {tools: [send, inbox, who]}\nlimits: {depth: 2, concurrency: 2}\n" +
+		"routing: [{from: head, to: member, allow: true}, {from: member, to: head, allow: true}]\n"
+	rt := &fakeRuntime{}
+	e := core.New(db, core.WithTemplates(func(string, string) (string, error) { return man, nil }), core.WithRuntime(stopsOnlyStarted{rt}))
+	root := t.TempDir()
+	session := func(ref string) core.Caller {
+		t.Helper()
+		j, err := e.JoinAuto(ctx, core.JoinAutoArgs{Cwd: root, Harness: "pi", Mode: "rpc", HarnessRef: ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _ := e.Authenticate(ctx, j.ID, j.Token)
+		return c
+	}
+	a := session("s1")
+	if _, err := e.Agent(ctx, a, core.AgentArgs{Action: core.AgentFound, Template: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	b := session("s2")
+	var name string
+	db.QueryRow(`SELECT name FROM participants WHERE id=?`, b.ParticipantID).Scan(&name)
+	if _, err := e.Agent(ctx, a, core.AgentArgs{Action: core.AgentAdmit, Target: name, Role: "member"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Agent(ctx, a, core.AgentArgs{Action: core.AgentStop, Target: name}); err == nil {
+		var state string
+		db.QueryRow(`SELECT state FROM participants WHERE id=?`, b.ParticipantID).Scan(&state)
+		t.Errorf("agent stop of the admitted live session succeeded; it is now %s", state)
+	}
+	if _, err := e.HarnessEvent(ctx, b, core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: "p1"}); err != nil {
+		t.Errorf("the session's own next turn is refused: %v", err)
+	}
+	if err := e.Presence(ctx, b, core.PresenceArgs{Event: core.PresenceShutdown}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Agent(ctx, a, core.AgentArgs{Action: core.AgentResume, Target: name}); err == nil || len(rt.starts) != 0 {
+		t.Errorf("agent resume of the closed session: %v; %d headless starts", err, len(rt.starts))
 	}
 }

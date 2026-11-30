@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: `agent stop` and `agent resume` treated a session admitted into a team as a headless worker.
+  A member could stop a session a person runs (it went `gone` under them), and once the session
+  was closed, resume ran that conversation a second time in the background. Both now refuse a
+  session, as `piggery kill` and `piggery resume` already did. From sting8k/piggery v0.10.1 (#19).
 - **A template with a typo inside a role, its `spawn` block or a routing rule no longer founds a
   team.** An unknown key there (`can_spwan`, `spawn: {modle: …}`), a role name the template does
   not have in `can_spawn` or routing `from`/`to`, or a limit below 1 is refused with the reason

@@ -161,7 +161,11 @@ func (e *Engine) spawn(ctx context.Context, c Caller, a AgentArgs) (AgentResult,
 
 func (e *Engine) resume(ctx context.Context, c Caller, a AgentArgs) (AgentResult, error) {
 	return e.resumeWorker(ctx, func(t *txn) (participant, participant, error) {
-		return t.ownedWorker(c, a.Target, "agent.resume")
+		p, w, err := t.ownedWorker(c, a.Target, "agent.resume")
+		if err != nil {
+			return p, w, err
+		}
+		return p, w, t.requireHeadless(w, "a session is started by its Human")
 	}, a.Task)
 }
 
@@ -441,6 +445,9 @@ func (e *Engine) stop(ctx context.Context, c Caller, a AgentArgs) (AgentResult, 
 		if _, w, err = t.ownedWorker(c, a.Target, "agent.stop"); err != nil {
 			return err
 		}
+		if err := t.requireHeadless(w, "a session can only be aborted"); err != nil {
+			return err
+		}
 		if w.state == "gone" {
 			return errf(CodeInvalid, "%s is not running", w.name)
 		}
@@ -668,4 +675,17 @@ func newUUID() (string, error) {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}
+
+// requireHeadless refuses w unless the daemon runs it (mode headless): stop and resume act on
+// the daemon's own process, and a session admitted into the team is the person's, not a worker.
+func (t *txn) requireHeadless(w participant, why string) error {
+	var mode string
+	if err := t.QueryRowContext(t.ctx, `SELECT COALESCE(mode,'') FROM participants WHERE id=?`, w.id).Scan(&mode); err != nil {
+		return internal(err)
+	}
+	if mode != modeHeadless {
+		return errf(CodeInvalid, "%s is not a headless worker; %s", w.name, why)
+	}
+	return nil
 }
