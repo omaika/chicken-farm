@@ -157,8 +157,8 @@ func Run(ctx context.Context, cfg Config) error {
 		if err := s.eng.ProcessExited(context.Background(), participantID, runID, e); err != nil {
 			s.log.Warn("process exited", "participant", participantID, "run", runID, "err", err)
 		}
-	}, OnTurnFailed: func(participantID, runID, key string) {
-		if err := s.eng.RuntimeTurnFailed(context.Background(), participantID, runID, key); err != nil {
+	}, OnTurnFailed: func(participantID, runID, key, errText string) {
+		if err := s.eng.RuntimeTurnFailed(context.Background(), participantID, runID, key, errText); err != nil {
 			s.log.Warn("turn failed", "participant", participantID, "run", runID, "err", err)
 		}
 	}, OnDelivery: func(participantID, runID string, batch int64, outcome string) {

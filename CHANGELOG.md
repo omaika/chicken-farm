@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A member whose turn failed now tells its lead (#44). A worker whose turn ended on an error (an
+  overloaded model API after its harness's retries, say) went idle and nobody was told; it was found
+  by `tail` much later. The member it reports to now gets one mail from the engine with its name,
+  its task and the error text, and is woken, to mail it on or tail it. A gate keeps its `failed`
+  notice for your hooks and sends no second mail. Codex workers pass the error text; the others send
+  the mail without it. From sting8k/piggery v0.13.0.
 - Fix (pi): two piggery tools called at once on a fresh session left it unable to join: each
   started the connection again, and the daemon refused the second join of the same session. A tool
   call made while the session joins now waits for that join. The integrations are now pi 9, omp 9,

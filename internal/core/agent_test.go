@@ -986,7 +986,7 @@ func TestDriverWakesItsWorker(t *testing.T) {
 	if _, err := f.e.HarnessEvent(ctx, wc, core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: "t1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.e.RuntimeTurnFailed(ctx, s.ParticipantID, s.RunID, "t1"); err != nil {
+	if err := f.e.RuntimeTurnFailed(ctx, s.ParticipantID, s.RunID, "t1", ""); err != nil {
 		t.Fatal(err)
 	}
 	f.rt.woken = nil
@@ -1003,7 +1003,7 @@ func TestDriverWakesItsWorker(t *testing.T) {
 	if _, err := f.e.HarnessEvent(ctx, wc, core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: "t2"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.e.RuntimeTurnFailed(ctx, s.ParticipantID, s.RunID, "t1"); err != nil {
+	if err := f.e.RuntimeTurnFailed(ctx, s.ParticipantID, s.RunID, "t1", ""); err != nil {
 		t.Fatal(err)
 	}
 	var open int
@@ -1055,5 +1055,57 @@ func TestAdminResume(t *testing.T) {
 	}
 	if len(f.rt.starts) != 2 {
 		t.Fatalf("starts %d; want nothing started for a running worker", len(f.rt.starts))
+	}
+}
+
+// A worker whose turn fails is idle and nobody would know (#44): its lead gets one engine mail with
+// its name, task and the harness's error (cut to one line), and is woken. The team's gate keeps only
+// the operator's notice, and sends nothing to anyone.
+func TestFailedTurnTellsTheLead(t *testing.T) {
+	f := newAgentFixture(t)
+	var notified, sunk []string
+	core.WithNotify(func(id string) { notified = append(notified, id) })(f.e)
+	core.WithNotifySink(func(id string) { sunk = append(sunk, id) })(f.e)
+	r, err := f.e.Agent(ctx, f.lead, core.AgentArgs{Action: core.AgentSpawn, Role: "worker", Name: "w1", Task: "Build it\nmore detail"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wc, err := f.e.Authenticate(ctx, r.ParticipantID, f.rt.starts[0].Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fail := func(c core.Caller, key, errText string) {
+		t.Helper()
+		if _, err := f.e.HarnessEvent(ctx, c, core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: key}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.e.HarnessEvent(ctx, c, core.HarnessEventArgs{Event: core.HarnessTurnEnd, PromptID: key, Outcome: core.HarnessOutcomeFailed, Error: errText}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told := func() (n int, body string) {
+		f.db.QueryRow(`SELECT COUNT(*) FROM messages WHERE from_id='engine' AND kind='failed' AND to_id<>'notify'`).Scan(&n)
+		f.db.QueryRow(`SELECT body FROM messages WHERE from_id='engine' AND kind='failed' AND to_id<>'notify' ORDER BY seq DESC LIMIT 1`).Scan(&body)
+		return
+	}
+	notified = nil
+	fail(wc, "t1", "overloaded_error:\n  try later "+strings.Repeat("x", 400))
+	n, body := told()
+	if n != 1 || !strings.Contains(body, "w1 (worker) ended a turn on an error and is idle. Its task: Build it.") ||
+		!strings.Contains(body, "Error: overloaded_error: try later xxx") || strings.Count(body, "\n") != 1 || len([]rune(body)) > 450 ||
+		!slices.Contains(notified, f.lead.ParticipantID) {
+		t.Fatalf("lead told %d times, woken %v: %q", n, notified, body)
+	}
+	if len(sunk) != 0 {
+		t.Fatalf("a worker's failure went to the operator: %v", sunk)
+	}
+
+	// the gate: the operator's notice only
+	if _, err := f.e.Send(ctx, wc, core.SendArgs{To: "lead", Body: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	fail(f.lead, "g1", "boom")
+	if n, _ := told(); n != 1 || len(sunk) != 1 {
+		t.Fatalf("gate failure: %d engine mails to a lead in all, %d operator notices; want no new mail and one notice", n, len(sunk))
 	}
 }

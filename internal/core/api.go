@@ -390,6 +390,7 @@ type HarnessEventArgs struct {
 	Thinking       string `json:"thinking,omitempty"`    // model_changed
 	PromptID       string `json:"prompt_id,omitempty"`   // turn_start, tool_boundary, turn_end: the harness's key of the turn
 	Wake           bool   `json:"wake,omitempty"`        // turn_start: a mail check (a wake, a reconnect), not a turn: with nothing to give, nothing is opened
+	Error          string `json:"error,omitempty"`       // turn_end failed: the harness's error text, only shown to the lead (never branched on)
 	StopHookActive bool   `json:"stop_hook_active,omitempty"`
 }
 

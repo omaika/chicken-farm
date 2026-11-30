@@ -199,6 +199,10 @@ file) is not run; `piggery check` warns about it. `setup notify` writes and list
 Only the engine writes to `notify`: an agent's send to it is refused, and a `to: notify` routing
 line or `notify: notify` timer is ignored with a warning; `escalate_to: notify` is the engine's own.
 
+A member that is not the gate and whose turn fails (or a gate whose failed turn read no mail) gets no
+notice; instead the member it reports to gets one engine mail of kind `failed` with its name, its task
+and the harness's error text (Codex gives one; other harnesses none), and is woken.
+
 ## Notes per harness
 
 - **pi**: workers run with your pi setup minus the blacklist, plus piggery's extension, in a fresh agent
