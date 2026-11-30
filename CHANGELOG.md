@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix (pi): two piggery tools called at once on a fresh session left it unable to join: each
+  started the connection again, and the daemon refused the second join of the same session. A tool
+  call made while the session joins now waits for that join. The integrations are now pi 9, omp 9,
+  dsh 10 and opencode 6 (they share the client): run `piggery setup --outdated` and restart open
+  sessions of those harnesses or `/reload` pi. From sting8k/piggery v0.11.0.
 - Fix: a pi, omp, dsh or opencode session that founded a team, reopened one, or closed its own team
   (and so became solo) in the middle of a run showed the new participant idle in `top` and `ps`,
   with `last turn -`, until its next run. The run now goes on as the new participant: the daemon

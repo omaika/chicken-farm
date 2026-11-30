@@ -314,8 +314,10 @@ export default function piggery(pi: ExtensionAPI) {
 		if (proc.stale) throw new Error("this pi session no longer drives a piggery participant");
 		if (client?.ready) return;
 		if (!socketExists(sockPath)) await startDaemon();
-		client?.stop();
-		startClient(envAuth ?? proc.auth);
+		// A connection already open or opening (another tool call made while the session joins) is
+		// the one to wait for: a second client would join again, and the daemon refuses that.
+		if (client && !client.stopped) client.retryNow();
+		else startClient(envAuth ?? proc.auth);
 		for (let i = 0; i < 100 && !client?.ready && !proc.stale; i++) await new Promise((r) => setTimeout(r, 100));
 		if (!client?.ready) throw new Error("could not reach the piggery daemon");
 	};
