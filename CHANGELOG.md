@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: in opencode, a run that failed before the model answered (for example, a model that does not
+  resolve) with piggery mail in it was nudged again and again and never ended. It now ends failed:
+  the mail is not taken as read and comes again with the next mail. The opencode integration is
+  now 3: run `piggery restart`, then `piggery setup --outdated`, and restart open opencode
+  sessions. From sting8k/piggery v0.10.1 (#27).
 - Fix: a worker whose first start failed before its harness made a session (a model or provider
   that did not resolve) could never be brought back: `agent resume` asked the harness for a session
   that did not exist, although the error said to fix the cause and resume. It now starts a fresh
