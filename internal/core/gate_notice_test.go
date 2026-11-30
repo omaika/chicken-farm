@@ -133,6 +133,17 @@ func TestGateNotice(t *testing.T) {
 	end(alice, "a9", core.HarnessOutcomeIntr)
 	want("interrupted", kinds())
 
+	// mail waiting for a member that is gone but still in the team (nobody runs it until it is
+	// resumed) is mail that waits: not settled (#21)
+	send(bob, "alice", "bye")
+	if err := f.e.Presence(ctx, bob, core.PresenceArgs{Event: core.PresenceShutdown}); err != nil {
+		t.Fatal(err)
+	}
+	start(alice, "a10")
+	send(alice, "bob", "one more thing")
+	end(alice, "a10", ok)
+	want("mail waits for a gone member", kinds())
+
 	// a solo is its own gate: its notice has no team, and its directory is its cwd
 	cwd := t.TempDir()
 	j, err := f.e.JoinAuto(ctx, core.JoinAutoArgs{Cwd: cwd, Harness: "pi", Mode: "rpc", HarnessRef: "solo-1"})

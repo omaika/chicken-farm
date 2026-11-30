@@ -12,6 +12,9 @@
   solo had sent to someone outside it, and once that person had been given such mail, cleanup of
   the team or solo failed on every run. Mail sent out now stays with its recipient until it is
   read; the team or solo is kept until then. From sting8k/piggery v0.10.1 (#17).
+- Fix: the `settled` notice ("nobody is working and no mail waits") left out mail waiting for a
+  member that had gone, so it could tell you a team was done while mail sat unread until someone
+  resumed that member. From sting8k/piggery v0.10.1 (#21).
 - Fix: a Codex worker could stay idle with unread mail. A mail that came in the moment between
   the end of its turn and Codex reporting that turn over did not wake it; the mail waited for a
   newer one. The worker is now woken once the turn is over. From sting8k/piggery v0.10.2 (#26).
