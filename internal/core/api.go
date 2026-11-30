@@ -292,6 +292,10 @@ type IdentifyArgs struct {
 	// ToolPrefix is how this driver names piggery's tools for the model (pi: "piggery_"); core
 	// writes every tool name it puts in model-facing text with it. "" = the short names.
 	ToolPrefix string `json:"tool_prefix,omitempty"`
+	// CardUnseen: the caller will not show the role card to the model now (it refreshes its tools
+	// after a role change pushed to it), so the card stays due and the next turn or tool boundary
+	// gives it. Otherwise identify counts the card as shown.
+	CardUnseen bool `json:"card_unseen,omitempty"`
 	// Model is the session's current model as the harness names it ("" unknown); a worker it spawns
 	// may inherit it. Presence "model" reports a change.
 	Model string `json:"model,omitempty"`

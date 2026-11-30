@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/sting8k/piggery/internal/core"
@@ -56,6 +57,60 @@ func TestPersonAndJoinedAt(t *testing.T) {
 		}
 		if person != want.person || joined.Valid != want.joined {
 			t.Fatalf("%s: person=%v joined_at=%v; want person=%v, joined_at set=%v", id, person, joined, want.person, want.joined)
+		}
+	}
+}
+
+// An identify whose caller does not show the card (piggery mcp refreshing its tools after a role
+// change pushed to it) leaves the card due: the session's next turn gives it. An identify that
+// shows it (the answer to found) marks it seen, and no turn gives it again.
+func TestCardStaysDueUntilShown(t *testing.T) {
+	db, err := store.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const man = "template: m\nauto_join_role: lead\nroles:\n  lead: {tools: [send, inbox, who, agent], instructions: LEAD-CARD}\n"
+	e := core.New(db, core.WithTemplates(func(string, string) (string, error) { return man, nil }))
+	root := t.TempDir()
+	session := func(ref string) core.Caller {
+		t.Helper()
+		j, err := e.JoinAuto(ctx, core.JoinAutoArgs{Cwd: root, Harness: "claude", Mode: "interactive", HarnessRef: ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _ := e.Authenticate(ctx, j.ID, j.Token)
+		if _, err := e.Identify(ctx, c, core.IdentifyArgs{RunID: c.RunID, Mode: "interactive",
+			Capabilities: []string{core.CapWake, core.CapSteer}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Agent(ctx, c, core.AgentArgs{Action: core.AgentFound, Template: "m", Name: "t-" + ref}); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	turn := func(c core.Caller, id string) string {
+		t.Helper()
+		r, err := e.HarnessEvent(ctx, c, core.HarnessEventArgs{Event: core.HarnessTurnStart, PromptID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Text
+	}
+	for _, c := range []struct {
+		ref    string
+		unseen bool
+	}{{"pushed", true}, {"answered", false}} {
+		s := session(c.ref)
+		if _, err := e.Identify(ctx, s, core.IdentifyArgs{RunID: s.RunID, Mode: "interactive",
+			Capabilities: []string{core.CapWake, core.CapSteer}, CardUnseen: c.unseen}); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(turn(s, "p1"), "LEAD-CARD"); got != c.unseen {
+			t.Fatalf("%s: next turn gives the card = %v; want %v", c.ref, got, c.unseen)
+		}
+		if strings.Contains(turn(s, "p2"), "LEAD-CARD") {
+			t.Fatalf("%s: the card again on a later turn", c.ref)
 		}
 	}
 }

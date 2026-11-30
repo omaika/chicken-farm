@@ -299,7 +299,9 @@ func TestMCPSession(t *testing.T) {
 
 // A session's gate closes its own team (#16): the close is not reported as refused. A Claude
 // adapter (it knows its session id) joins the session as its solo and identifies as it; a Codex one
-// (no id; its next hook joins it) cannot, and answers with the close.
+// (no id; its next hook joins it) cannot, and answers with the close. found answers with the new
+// role's card, its skills included: identify marks the card seen, so no hook gives it later (seen
+// live: Supervisors that founded mid-session never had their instructions or skills).
 func TestMCPCloseOwnTeam(t *testing.T) {
 	dir, err := os.MkdirTemp(shortTemp(), "pg") // short: unix socket paths are limited on macOS
 	if err != nil {
@@ -347,11 +349,14 @@ func TestMCPCloseOwnTeam(t *testing.T) {
 			json.Unmarshal(b, &r)
 			return r.Content[0].Text, r.IsError
 		}
-		if text, isErr := agent(`{"action":"found","template":"lead-peer","name":"t-` + h.harness + `"}`); isErr {
-			t.Fatalf("%s found: %s", h.harness, text)
+		text, isErr := agent(`{"action":"found","template":"lead-peer","name":"t-` + h.harness + `"}`)
+		if isErr || !strings.Contains(text, "You are the Lead.") || !strings.Contains(text, "Skills of your role") {
+			t.Fatalf("%s found: %s; want the lead's card with its skills", h.harness, text)
 		}
 		if text, isErr := agent(`{"action":"close"}`); isErr {
 			t.Fatalf("%s close of its own team: %s", h.harness, text)
+		} else if h.ref != "" && !strings.Contains(text, "solo piggery session") {
+			t.Fatalf("%s close: %s; want the solo's card", h.harness, text)
 		}
 		if id, _ := s.identityWithin(0); h.ref != "" && (id == nil || id.TeamID != "") {
 			t.Fatalf("%s after the close: identity %+v, want its solo", h.harness, id)

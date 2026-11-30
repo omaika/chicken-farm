@@ -92,8 +92,10 @@ func (e *Engine) Identify(ctx context.Context, c Caller, a IdentifyArgs) (Identi
 		if err != nil {
 			return err
 		}
-		if _, err := t.ExecContext(t.ctx, `UPDATE participants SET card_hash=? WHERE id=?`, cardKey(p), p.id); err != nil {
-			return internal(err)
+		if !a.CardUnseen {
+			if _, err := t.ExecContext(t.ctx, `UPDATE participants SET card_hash=? WHERE id=?`, cardKey(p), p.id); err != nil {
+				return internal(err)
+			}
 		}
 		tools := m.Roles[p.role].Tools
 		if tools == nil {

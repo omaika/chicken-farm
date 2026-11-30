@@ -7,6 +7,13 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 11, dsh 12, opencode 8, paseo 4 and claude 2. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- Fix (Claude, Codex): a session that founds, reopens or closes a team mid-session now gets its
+  new role card (its role's instructions and skills) with the answer. The MCP server identified
+  again for its tools, which counted the card as shown, so no hook gave it: a Supervisor that
+  founded its team worked without its instructions or skills until the session was resumed (seen
+  in 6 of 6 Supervisor transcripts; none read a Supervisor skill before its card arrived). A role
+  changed under a session (admit) now keeps its card due, and the session's next hook gives it.
+  The same in sting8k/piggery.
 - New (this fork): `piggery setup claude` links each of piggery's skills into Claude's skills
   directory (`~/.claude/skills/<name>`), so Claude Code (a session you open, a Claude or opencode
   worker) lists the same copy role cards name, kept up to date by piggery, instead of a copy of its

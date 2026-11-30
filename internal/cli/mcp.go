@@ -246,7 +246,8 @@ func (s *mcpServer) connect() (*daemonConn, error) {
 		cl.AsParticipant(s.id, s.token)
 	}
 	c := newDaemonConn(cl)
-	if err := s.identify(c); err != nil {
+	// At start the card goes out as the server's instructions; a reconnect keeps the role it had.
+	if err := s.identify(c, false); err != nil {
 		c.close()
 		return nil, err
 	}
@@ -269,10 +270,12 @@ func (s *mcpServer) joinArgs(source string) core.JoinAutoArgs {
 	return a
 }
 
-func (s *mcpServer) identify(c *daemonConn) error {
+// identify refreshes the session's identity (tools, card). cardUnseen: the model is not shown the
+// card now, so the daemon keeps it due for the next hook.
+func (s *mcpServer) identify(c *daemonConn, cardUnseen bool) error {
 	var r core.IdentifyResult
 	a := core.IdentifyArgs{RunID: s.run, Harness: s.harness, HarnessRef: s.ref, ToolPrefix: mcpPrefix,
-		ProtocolVersion: core.ProtocolVersion}
+		ProtocolVersion: core.ProtocolVersion, CardUnseen: cardUnseen}
 	if s.host != "" {
 		// The run is the session's current one (auth by host). Piggery can wake it (the inbox
 		// socket) and add mail to a running turn (hooks), not abort it or switch its model.
@@ -305,7 +308,7 @@ func (s *mcpServer) onPush(p proto.Push) {
 		c := s.conn
 		s.mu.Unlock()
 		if c != nil {
-			_ = s.identify(c)
+			_ = s.identify(c, true) // a role changed under the session: its next hook gives the card
 		}
 	}
 }
@@ -660,6 +663,7 @@ func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
 		if (a.Action == core.AgentFound || a.Action == core.AgentReopen || a.Action == core.AgentClose) && s.host != "" {
 			// This session is now another participant, or the same one in another role: identify
 			// again (auth by host follows it) for its tools and card; Claude re-reads the tools.
+			// The card goes back with the answer: identify marks it seen, so no hook gives it later.
 			// Closing its own team leaves the session no live row: join it as the solo it goes on
 			// as (what its next hook would do) first. Without its id (Codex) it cannot: its next
 			// hook joins it and the daemon rebinds this connection; identify meanwhile finds no
@@ -671,7 +675,7 @@ func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
 					return "", err
 				}
 			}
-			if err := s.identify(c); err != nil {
+			if err := s.identify(c, false); err != nil { // the answer below shows the card
 				if closed && s.ref == "" && ruleID(err) == "host.unknown" {
 					return agentText(a, r), nil
 				}
@@ -683,10 +687,11 @@ func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
 				tools[i] = mcpPrefix + t
 			}
 			yours := "your tools: " + strings.Join(tools, ", ")
+			card := "\n\nYour role card, what you follow from now on:\n" + id.RoleCard
 			if a.Action == core.AgentFound {
-				return fmt.Sprintf("founded team %s; you are %s (%s), its gate; %s", r.TeamName, id.Name, id.Role, yours), nil
+				return fmt.Sprintf("founded team %s; you are %s (%s), its gate; %s", r.TeamName, id.Name, id.Role, yours) + card, nil
 			}
-			return agentText(a, r) + "\n" + yours, nil
+			return agentText(a, r) + "\n" + yours + card, nil
 		}
 		return agentText(a, r), nil
 	}
