@@ -231,8 +231,13 @@ func (e *Engine) resumeWorker(ctx context.Context, find func(t *txn) (participan
 			return err
 		}
 		var cwd, ref, model, thinking, spawnedBy string
+		// The harness made w's session when a run of w's Start succeeded (core writes a processes
+		// row only then). A worker whose every start failed has none yet: its run starts fresh
+		// under the same ref instead of resuming a session that never existed.
+		var started bool
 		if err := t.QueryRowContext(t.ctx, `SELECT cwd, COALESCE(harness_ref,''), COALESCE(model,''), COALESCE(thinking,''),
-			COALESCE(spawned_by,'') FROM participants WHERE id=?`, w.id).Scan(&cwd, &ref, &model, &thinking, &spawnedBy); err != nil {
+			COALESCE(spawned_by,''), EXISTS (SELECT 1 FROM processes WHERE participant_id=participants.id)
+			FROM participants WHERE id=?`, w.id).Scan(&cwd, &ref, &model, &thinking, &spawnedBy, &started); err != nil {
 			return internal(err)
 		}
 		if fi, err := os.Stat(cwd); err != nil || !fi.IsDir() { // never another directory in its place
@@ -277,7 +282,7 @@ func (e *Engine) resumeWorker(ctx context.Context, find func(t *txn) (participan
 			}
 		}
 		spec = Spec{ParticipantID: w.id, RunID: run, Token: token, Cwd: cwd, HarnessRef: ref, Harness: harness, Model: model,
-			Thinking: thinking, Resume: true}
+			Thinking: thinking, Resume: started}
 		return nil
 	})
 	if err != nil {

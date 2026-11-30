@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: a worker whose first start failed before its harness made a session (a model or provider
+  that did not resolve) could never be brought back: `agent resume` asked the harness for a session
+  that did not exist, although the error said to fix the cause and resume. It now starts a fresh
+  session under the same id. This was true of every harness but pi. From sting8k/piggery v0.10.1.
 - Fix: `agent stop` and `agent resume` treated a session admitted into a team as a headless worker.
   A member could stop a session a person runs (it went `gone` under them), and once the session
   was closed, resume ran that conversation a second time in the background. Both now refuse a

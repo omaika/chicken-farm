@@ -325,7 +325,8 @@ func TestSpawnStartFailureKeepsTaskForResume(t *testing.T) {
 	if first.Model != "X" || again.Model != "X" {
 		t.Fatalf("models spawn %q, resume %q; want X stored at spawn and reused", first.Model, again.Model)
 	}
-	if again.HarnessRef != first.HarnessRef || again.RunID != r.RunID || again.Token == first.Token {
+	// No start succeeded: the harness never made the session, so the run makes it under the same ref.
+	if again.HarnessRef != first.HarnessRef || again.Resume || again.RunID != r.RunID || again.Token == first.Token {
 		t.Fatalf("resume spec %+v vs first %+v", again, first)
 	}
 	w, err := f.e.Authenticate(ctx, again.ParticipantID, again.Token)
