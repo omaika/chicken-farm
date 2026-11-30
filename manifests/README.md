@@ -60,10 +60,11 @@ can really run side by side.
 
 ## slp
 
-Supervisor, Lead, Peer. Think of a project with lanes: one lane per part that can move and be
-checked on its own (often one git worktree per lane). You settle the goal and the trade-offs with
-the supervisor. Each lane gets a lead, who owns its plan and puts the pieces together. Peers each
-own one scope inside the lane, and may push back on the plan with evidence.
+Supervisor, Lead, Peer. Think of a project with lanes: one lane per part of the goal with its own
+outcome and check (often one git worktree per lane), the lanes that do not wait on each other run
+side by side. You settle the goal and the trade-offs with the supervisor. Each lane gets a lead,
+who owns its plan and puts the pieces together but does none of the scopes itself. Peers each own
+one scope inside the lane, and may push back on the plan with evidence.
 
 ```mermaid
 flowchart TD
@@ -74,12 +75,12 @@ flowchart TD
     S <--> L
     L <--> P1
     L <--> P2
-    S -- "a word to a peer<br/>(the lead gets a copy)" --> P1 & P2
 ```
 
-The supervisor may tell a peer something directly, but the lead always gets a copy, so the lane's
-plan stays in one place. One lane is the default; more lanes only when the parts really are
-separate.
+The supervisor talks only to leads, so each lane's plan stays in one place. What several lanes
+build on is a lane of its own; a lane that builds on it starts once what it needs is written down
+and its owner says it will hold. Leads do not hear each other: the supervisor carries what one lane
+finds that another depends on. A goal that does not split is one lane.
 
 ## council
 

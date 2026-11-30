@@ -35,7 +35,7 @@ shows one. Install and first steps are in the [README](../README.md).
    from each. You keep talking to the gate, in your own session.
 
 Built-in templates: `supervisor-executor` (the default: a supervisor splits the goal; executors do the tasks),
-`slp` (a supervisor steers a lane: one lead, peers with separate scopes), `council` (a chair asks
+`slp` (a supervisor steers lanes, side by side when they are separate: one lead each, peers with separate scopes), `council` (a chair asks
 members for independent views on one decision), `amp-like` (a lead does the work and calls an oracle
 or a reviewer that answers once), `gastown-like` (a mayor splits the work, polecats do each task on
 its own branch, a refinery merges them one at a time), `p2p` (peers that talk freely and spawn peers). Each one

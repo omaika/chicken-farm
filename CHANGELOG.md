@@ -7,6 +7,19 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- Change (`slp`): the Supervisor opens a lane for each part of the goal with its own outcome and
+  check, and runs side by side the lanes that do not wait on each other (it kept to one lane
+  unless parts were clearly apart). What several lanes build on is its own lane; a lane that builds
+  on it starts once what it needs is written down and its owner says it will hold. A brief says
+  what the lane owns and must not change; Leads do not hear each other, so the Supervisor carries
+  what one lane finds that another depends on. The Supervisor talks only to Leads: the
+  supervisor-to-peer route is gone. A Lead gives every scope to a Peer, also when the lane is one
+  scope, ends its turn after sending work out, and writes to Peers (as the Supervisor to Leads) in
+  plain words as the one who wants the work, never granting what the Human has not approved (push,
+  deploy, deleting, spending). The board, skills, timers, merges and accept/drop stay. Unchanged
+  prompt files in `~/.piggery/templates/slp` are updated at the daemon's start; a manifest you
+  edited is kept (remove its `{from: supervisor, to: peer}` route by hand). Teams already open keep
+  the manifest they started with. From sting8k/piggery v0.9 to v0.14.
 - New (this fork): a harness profile's `env` can take a value from the OS keyring instead of
   holding it: `"CLAUDE_CODE_OAUTH_TOKEN=keyring:claude-oauth"`. `piggery secret set <name>` stores
   it (macOS Keychain, Windows Credential Manager, Linux Secret Service; typed without echo or piped),
