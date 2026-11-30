@@ -210,6 +210,23 @@ roles:
 Change a running worker with `piggery model w1 <model>`. A level the harness does not run for that
 model is an error at spawn, never a silent downgrade.
 
+**A credential for workers, kept out of the profile file** (an OAuth token, an API key). Store it
+in the OS keyring (macOS Keychain, Windows Credential Manager, the Secret Service on Linux) and name
+it in the profile's `env`:
+
+```sh
+piggery secret set claude-oauth          # typed without echo; or: printf %s "$TOKEN" | piggery secret set claude-oauth
+```
+
+```jsonc
+// harness/claude.json
+{ "env": ["CLAUDE_CODE_OAUTH_TOKEN=keyring:claude-oauth"] }
+```
+
+The daemon reads it when a worker starts and puts it only in that worker's environment. A worker
+whose secret is missing does not start; the error says which. `piggery secret rm claude-oauth`
+removes it.
+
 **Keep things out of workers.** A worker runs with your own harness setup (extensions, skills, MCP
 servers) minus the `blacklist` of its profile: names of packages, extensions or MCP servers to leave
 out. A profile can also switch off a harness's own tools that would reach you or start agents

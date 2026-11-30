@@ -15,6 +15,7 @@ you (admin, read from `~/.piggery/admin.token`) and start the daemon if it is no
 | `setup notify [add\|remove <desktop\|herdr\|ntfy:TOPIC>] [--force]` | The notify hooks in `hooks/notify.d/`: alone, lists them and what each target needs on PATH (`jq` for all; `osascript` or `terminal-notifier`, `notify-send`, `herdr`, `curl`); `add` writes one script (mode 0700, a `# written by piggery setup notify add <target>` marker on its second line; `ntfy:<topic>` is the file `ntfy-<topic>`); `remove` deletes only a file with that marker. A file you wrote is left alone (exit 1); `add --force` replaces it |
 | `setup remove <harness>` | Take out exactly what `setup` added; `--ext PATH` (setup pi) uses a checkout's extension |
 | `skills` | Print the guide for agents |
+| `secret set <name>` / `secret rm <name>` | Store a secret in the OS keyring (macOS Keychain, Windows Credential Manager, Linux Secret Service), typed without echo or piped on stdin (surrounding whitespace dropped), or remove it. A harness profile names it in `env` as `KEY=keyring:<name>`. Local, no daemon |
 | `team up <template\|path.yaml> [--cwd D] [--name N]` | Start a team from a template in `~/.piggery/templates`, or a manifest file |
 | `team down <team>` | Close a team: workers stopped, nothing acked |
 | `team migrate <team> <template\|path.yaml> [--map old=new]` | Move an open team to another template, keeping its members, mail, board and workers: the gate takes the new template's `auto_join_role`, every other member the role `--map` names for its role (repeat it, or comma-separate), else the role of the same name; a member left without a role refuses the whole move. Each live member gets a mail from `engine` with its new role card; routing the new template does not allow between a member and the one it reports to is a `warning:` line |
@@ -79,7 +80,7 @@ resume. Missing keys are added with their defaults; `setup --force` writes the d
 | Key | In | Default | Meaning |
 |---|---|---|---|
 | `cmd`, `args` | all | the harness's command (`pi --mode rpc -e <extension>`, `claude`, `codex`, `omp --mode rpc`, `dsh`, `opencode`) | What runs; dsh can be `npx` with `["-y", "@deepseek-ai/dsh@<version>"]` |
-| `env` | claude, codex, dsh, opencode | `[]` | Extra `KEY=VALUE` for the worker |
+| `env` | claude, codex, dsh, opencode | `[]` | Extra `KEY=VALUE` for the worker. `KEY=keyring:<name>` takes the value from the OS keyring (service `<name>`, account `piggery`; store it with `piggery secret set <name>`) when the worker starts; a missing or unreadable secret fails the start |
 | `model`, `thinking` | all | `inherit` | The worker's model and thinking level, in the harness's own names and levels, passed as written; `inherit` goes on down the chain (role `spawn.model`, this file, the founding session's model, the harness default) |
 | `blacklist` | all | `[]` | What a worker must not load from your own setup: packages, extensions and MCP servers (pi, omp, claude, codex), rows of your dsh setup, or MCP servers (keys of `mcp`) of your opencode config. piggery's own copies and `pi-peer` are always left out |
 | `disallowed_tools` | claude | Claude's own tools that reach you or start agents outside piggery | A role gets one back with `spawn.allow_tools` |

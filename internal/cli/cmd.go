@@ -35,7 +35,7 @@ const (
 type auth int
 
 const (
-	authLocal       auth = iota // no daemon verb (setup, template, archive)
+	authLocal       auth = iota // no daemon verb (setup, template, archive, secret)
 	authAdmin                   // an admin verb
 	authParticipant             // a participant verb (hidden from help)
 )
@@ -147,6 +147,12 @@ func (e *env) root() *cobra.Command {
 	template.AddCommand(e.cmd("new <name> [--from <built-in>]", "Copy a built-in (default p2p) to ~/.piggery/templates/<name>", "",
 		"piggery template new review --from supervisor-executor", authLocal,
 		func(args []string) error { return e.template(append([]string{"new"}, args...)) }))
+	secret := &cobra.Command{Use: "secret", Short: "Keep a credential for a harness profile in the OS keyring", GroupID: grpStart}
+	secret.AddCommand(
+		e.cmd("set <name>", "Store a secret (typed without echo, or piped on stdin); a profile env names it as KEY=keyring:<name>", "",
+			"piggery secret set claude-oauth\nprintf %s \"$TOKEN\" | piggery secret set claude-oauth", authLocal, e.secretSet),
+		e.cmd("rm <name>", "Remove a secret from the OS keyring", "",
+			"piggery secret rm claude-oauth", authLocal, e.secretRm))
 	archive := &cobra.Command{Use: "archive", Short: "Read a gc archive", GroupID: grpMaintain}
 	archive.AddCommand(e.cmd("show <file> [--table T]", "Print a gc archive (local, no daemon)", "",
 		"piggery archive show ~/.piggery/archive/demo-1790000000.jsonl --table messages", authLocal, e.archiveShow))
@@ -162,7 +168,7 @@ func (e *env) root() *cobra.Command {
 				fmt.Fprint(e.stdout, skillsMD)
 				return nil
 			}),
-		team, template,
+		team, template, secret,
 		e.cmd("ps [--json|--view|--status working,waiting]", "Daemon, teams, members, solos and pending mail, once", grpWatch,
 			"piggery ps\npiggery ps --status working,waiting", authAdmin, e.ps),
 		e.cmd("top", "The same, live, with the latest events and a worker's tail", grpWatch,

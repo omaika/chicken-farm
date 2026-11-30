@@ -7,6 +7,11 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- New (this fork): a harness profile's `env` can take a value from the OS keyring instead of
+  holding it: `"CLAUDE_CODE_OAUTH_TOKEN=keyring:claude-oauth"`. `piggery secret set <name>` stores
+  it (macOS Keychain, Windows Credential Manager, Linux Secret Service; typed without echo or piped),
+  `piggery secret rm <name>` removes it. The daemon reads it when a worker starts and puts it only
+  in that worker's environment; a missing secret fails the start with the command that fixes it.
 - New: `piggery retry <worker>` (and `r` in `top`) tells a worker whose turn stopped on an error
   its harness gave up on (a network or provider outage) to go on: it gets one engine mail,
   `Continue.`, kind `retry`, in the same session. A stopped worker is resumed first, under the

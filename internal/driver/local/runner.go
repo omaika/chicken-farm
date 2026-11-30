@@ -280,6 +280,10 @@ func (d *Driver) Start(_ context.Context, s core.Spec) (core.Proc, error) {
 			l.cleanup()
 		}
 	}
+	if l.env, err = resolveEnv(l.env); err != nil {
+		cleanup()
+		return core.Proc{}, err
+	}
 	logPth := LogPath(d.dir, s.ParticipantID, s.RunID)
 	if err := os.MkdirAll(filepath.Dir(logPth), 0o700); err != nil {
 		cleanup()
