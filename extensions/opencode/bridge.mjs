@@ -25,6 +25,13 @@ const ABORT_WAIT_MS = 3000; // an abort whose message error and second idle neve
 
 export const NUDGE = "[piggery] A piggery message reached you as your turn ended. Read it above and continue.";
 
+/** An opencode error ({name, data: {message}}) as one line for the lead: its message's first line (a
+ * later copy of a session.error adds a stack trace: serve/08b-bad-model), else its name. */
+function errorLine(e) {
+	const m = e?.data?.message ?? e?.message ?? "";
+	return (typeof m === "string" && m.split("\n")[0].trim()) || e?.name || "";
+}
+
 export class Bridge {
 	/**
 	 * @param {import("../pi/adapter.mjs").Turns} turns
@@ -47,6 +54,7 @@ export class Bridge {
 		this.abortSeen = false; // the aborted assistant message seen
 		this.deferred = false; // the first idle of an abort seen, its end waits for the message or the second idle
 		this.failed = false; // a session.error that is not an abort, with no assistant message since
+		this.failedError = ""; // that error's text, for the lead
 		clearTimeout(this.timer);
 	}
 
@@ -74,7 +82,10 @@ export class Bridge {
 				return this.message(p.info ?? {});
 			case "session.error":
 				if (p.error?.name === ABORTED) this.aborting = true;
-				else this.failed = true;
+				else {
+					this.failed = true;
+					this.failedError = errorLine(p.error);
+				}
 				return;
 			case "session.idle":
 				return this.idle();
@@ -118,7 +129,7 @@ export class Bridge {
 		if (this.failed) {
 			// Nothing answered: a nudge would fail the same way, again and again. Unread, so unacked.
 			this.mail.clear();
-			return this.turns.endRun("error");
+			return this.turns.endRun("error", this.failedError);
 		}
 		if ([...this.mail].some((id) => id > this.parent)) {
 			// Delivered, never read: ending the run would ack it. One more run reads it, in this turn.
@@ -127,7 +138,7 @@ export class Bridge {
 		}
 		const error = this.last?.error;
 		this.mail.clear(); // before the end: mail the daemon hands back is a new user message that comes after
-		await this.turns.endRun(error ? (error.name === ABORTED ? "aborted" : "error") : "completed");
+		await this.turns.endRun(error ? (error.name === ABORTED ? "aborted" : "error") : "completed", errorLine(error));
 	}
 
 	async endAborted() {

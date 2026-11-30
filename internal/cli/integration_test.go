@@ -79,8 +79,8 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 	}{
 		{"pi", 10, "a7b3496e2e82"},
 		{"omp", 10, "505b1dd4ee79"},
-		{"dsh", 11, "6308578b9ea5"},
-		{"opencode", 7, "a28e4a1df550"},
+		{"dsh", 11, "64d4a2bad493"},
+		{"opencode", 7, "e81dac50c160"},
 		{"claude", 1, "ca51aeba0c80"},
 		{"codex", 1, "c914fad6023c"},
 		{"paseo", 3, "93664ce8a897"},

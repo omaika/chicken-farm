@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -160,5 +161,28 @@ func mustSend(t *testing.T, e *core.Engine, c core.Caller, to, body string) {
 	t.Helper()
 	if _, err := e.Send(context.Background(), c, core.SendArgs{To: to, Body: body}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A Claude turn an API error ended runs StopFailure, not Stop (capture claude-2.1.332, an invalid
+// key): it maps to turn_end failed with the error's type and what Claude showed, the text the lead
+// is told.
+func TestClaudeStopFailureCarriesTheError(t *testing.T) {
+	b, err := os.ReadFile("../../testdata/fixtures/claude-2.1.332/stopfailure-auth.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in claudeHookInput
+	if err := json.Unmarshal(bytes.Split(bytes.TrimSpace(b), []byte("\n"))[1], &in); err != nil {
+		t.Fatal(err)
+	}
+	a, ok := claudeHookEvent("StopFailure", in)
+	if !ok || a.Event != core.HarnessTurnEnd || a.Outcome != core.HarnessOutcomeFailed || a.PromptID != in.PromptID ||
+		a.Error != "authentication_failed: Invalid API key · Fix external API key" {
+		t.Fatalf("StopFailure -> %+v, %v", a, ok)
+	}
+	in.ErrorDetails = "529 overloaded"
+	if a, _ := claudeHookEvent("StopFailure", in); a.Error != "authentication_failed: 529 overloaded" {
+		t.Fatalf("with error_details: %q", a.Error)
 	}
 }

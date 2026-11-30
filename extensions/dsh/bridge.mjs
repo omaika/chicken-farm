@@ -42,7 +42,8 @@ export class Bridge {
 				return;
 			case "turn/end": {
 				const kind = ev.data?.reason?.kind;
-				if (kind === "error") await this.turns.beforeSettle("error");
+				// The error is an LlmFailure {message, code, …}: its message is shown to the lead.
+				if (kind === "error") await this.turns.beforeSettle("error", false, ev.data?.reason?.error?.message);
 				// Mail still unread ends the turn interrupted (Turns.settled), so it comes again: the copy
 				// left in dsh's inbox is dropped whatever the reason.
 				else if ((kind !== "completed" && kind !== "max-tokens") || this.turns.unread) this.dropMail();

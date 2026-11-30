@@ -110,7 +110,9 @@ test("an aborted turn ends interrupted (nothing acked, no wake) and its unread m
 	assert.equal(dropped, 1);
 });
 
-test("a failed turn is a failed end", async () => {
+// The error is dsh's LlmFailure ({message, code, …}: @deepseek-ai/dsh-session 0.2.0-rc.1 TurnEndReasonMap,
+// @deepseek-ai/dsh-llm LlmFailure); its message goes with the failed end, for the lead.
+test("a failed turn is a failed end, with the error's message", async () => {
 	const all = events("basic");
 	const turns = [];
 	const t = new Turns({ event: async (a) => turns.push(a), presence: async () => {}, deliver: () => {}, newKey: () => "k", onError: (e) => { throw e; } });
@@ -118,6 +120,6 @@ test("a failed turn is a failed end", async () => {
 	for (const ev of all.slice(0, all.findIndex((e) => e.type === "turn/end"))) bridge.event(ev);
 	bridge.event({ type: "turn/end", data: { turn: 1, reason: { kind: "error", error: { message: "boom" } } } });
 	await bridge.drain();
-	assert.deepEqual(turns.at(-1), { event: "turn_end", prompt_id: "k", outcome: "failed" });
+	assert.deepEqual(turns.at(-1), { event: "turn_end", prompt_id: "k", outcome: "failed", error: "boom" });
 	assert.equal(turns.filter((c) => c.event === "turn_end").length, 1); // settle does not end it a second time
 });

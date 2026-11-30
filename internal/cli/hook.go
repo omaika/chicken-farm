@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -50,6 +51,24 @@ type claudeHookInput struct {
 	// TranscriptPath is the harness's own transcript of the session (Claude: its projects file,
 	// Codex: its rollout); null for a Codex ephemeral thread, which writes none.
 	TranscriptPath string `json:"transcript_path"`
+	// StopFailure (an API error ended the turn): the error's type (authentication_failed,
+	// rate_limit, … or unknown), its details when Claude has them, and the text Claude showed
+	// (capture claude-2.1.332/stopfailure-auth.jsonl).
+	Error                string `json:"error"`
+	ErrorDetails         string `json:"error_details"`
+	LastAssistantMessage string `json:"last_assistant_message"`
+}
+
+// claudeErrorText is what a StopFailure says went wrong, for the lead: the error's type, then its
+// details or else the text Claude showed ("authentication_failed: Invalid API key · …").
+func claudeErrorText(in claudeHookInput) string {
+	var parts []string
+	for _, s := range []string{in.Error, cmp.Or(in.ErrorDetails, in.LastAssistantMessage)} {
+		if s = strings.TrimSpace(s); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, ": ")
 }
 
 // claudeHookEvent maps a Claude hook event and its input to the standard event (ok false: not one
@@ -75,7 +94,7 @@ func claudeHookEvent(hook string, in claudeHookInput) (core.HarnessEventArgs, bo
 	case "Stop":
 		a.Event, a.Outcome, a.StopHookActive = core.HarnessTurnEnd, core.HarnessOutcomeOK, in.StopHookActive
 	case "StopFailure":
-		a.Event, a.Outcome = core.HarnessTurnEnd, core.HarnessOutcomeFailed
+		a.Event, a.Outcome, a.Error = core.HarnessTurnEnd, core.HarnessOutcomeFailed, claudeErrorText(in)
 	case "PermissionRequest":
 		a.Event = core.HarnessPermission
 	case "Notification":

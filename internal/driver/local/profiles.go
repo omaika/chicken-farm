@@ -42,7 +42,7 @@ var DefaultClaudeProfile = ClaudeProfile{
 		"Monitor", "RemoteTrigger", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree",
 		"PushNotification", "SendUserFile", "Artifact", "ShareOnboardingGuide", "SendFeedback"},
 	Blacklist:      []string{},
-	TestedVersions: []string{"2.1.283", "2.1.296"},
+	TestedVersions: []string{"2.1.283", "2.1.296", "2.1.332"},
 }
 
 // DefaultCodexProfile is the default codex.json: the native tool

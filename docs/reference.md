@@ -201,7 +201,7 @@ line or `notify: notify` timer is ignored with a warning; `escalate_to: notify` 
 
 A member that is not the gate and whose turn fails (or a gate whose failed turn read no mail) gets no
 notice; instead the member it reports to gets one engine mail of kind `failed` with its name, its task
-and the harness's error text (Codex, pi and omp give one; dsh, opencode and Claude none), and is woken.
+and the harness's error text (cut to one line; a JSON API error as `type: message`), and is woken.
 
 ## Notes per harness
 

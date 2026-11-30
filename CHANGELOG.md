@@ -11,8 +11,10 @@ omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Clau
   overloaded model API after its harness's retries, say) went idle and nobody was told; it was found
   by `tail` much later. The member it reports to now gets one mail from the engine with its name,
   its task and the error text, and is woken, to mail it on or tail it. A gate keeps its `failed`
-  notice for your hooks and sends no second mail. Codex, pi and omp pass the error text (a JSON API
-  error as `type: message`); dsh, opencode and Claude send the mail without it. From
+  notice for your hooks and sends no second mail. Every harness passes the error text: Codex its
+  failed turn's, pi and omp the failed reply's `errorMessage` (a JSON API error as `type: message`),
+  dsh the turn's error message, opencode the session error's first line, and Claude Code the
+  `StopFailure` hook's error type and details (tested with Claude Code 2.1.332). From
   sting8k/piggery v0.13.0.
 - Fix (pi): two piggery tools called at once on a fresh session left it unable to join: each
   started the connection again, and the daemon refused the second join of the same session. A tool

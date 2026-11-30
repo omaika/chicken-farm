@@ -11,10 +11,12 @@ import { events } from "./replay.mjs";
 function rig(give = () => ({})) {
 	const calls = [];
 	const nudges = [];
+	const errors = []; // the error text of each failed turn_end
 	let n = 0;
 	const turns = new Turns({
 		event: async (a) => {
 			calls.push(a.event === "turn_end" ? `turn_end ${a.outcome}` : a.event + (a.wake ? " wake" : ""));
+			if (a.event === "turn_end" && a.outcome === "failed") errors.push(a.error);
 			return give(a);
 		},
 		presence: async (e) => void calls.push(`presence ${e}`),
@@ -27,7 +29,7 @@ function rig(give = () => ({})) {
 		for (const ev of evs) await bridge.event(ev);
 		await bridge.drain();
 	};
-	return { calls, nudges, bridge, play };
+	return { calls, nudges, errors, bridge, play };
 }
 
 const T1 = "tui-1-port-turns-steer";
@@ -107,11 +109,13 @@ test("mail steered in and never read is not acked: the session is nudged and the
 	assert.deepEqual([calls, nudges], [["turn_start"], ["nudge"]]);
 });
 
-test("a run that fails before the model answers ends failed, not nudged, with or without mail (serve/08b-bad-model)", async () => {
-	const { calls, nudges, bridge, play } = rig();
+test("a run that fails before the model answers ends failed, not nudged, with or without mail, and says why (serve/08b-bad-model)", async () => {
+	const { calls, nudges, errors, bridge, play } = rig();
 	const sse = new URL("../../testdata/fixtures/opencode/1.18.34/serve/08b-bad-model.sse.jsonl", import.meta.url);
 	const evs = readFileSync(sse, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).data).filter(Boolean); // the first line is the HTTP header
 	bridge.delivered("msg_1"); // mail in the first run: no assistant message ever reads it
 	await play(evs);
 	assert.deepEqual([calls.filter((c) => c.startsWith("turn_end")), nudges], [["turn_end failed", "turn_end failed", "turn_end failed"], []]);
+	// each run's last session.error, its first line (a later copy adds a stack trace)
+	assert.deepEqual(errors, ["Model not found: hp/nonexistent.", "Model not found: nope/x. Did you mean: standardcompute?", "Model not found: hp/nonexistent."]);
 });
