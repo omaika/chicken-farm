@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- An idle daemon stays idle: each second it read the timers of every open team, a transaction
+  per rule, also of teams whose members are all gone (where no timer can fire). Those teams are no
+  longer read. After sting8k/piggery v0.11.0, which skips teams where nobody works; this fork's
+  `idle_with_task_for` and `unanswered_for` fire while members are idle, so it skips only teams
+  with no member left.
 - The database follows sting8k/piggery's schema: it moves to schema 31 at the first start (a copy
   of the old one is kept in `~/.piggery/backups/`), so fixes and features from upstream that need
   its columns can be ported. A database at this fork's old v23 takes upstream's v23 again (backed

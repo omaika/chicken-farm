@@ -197,9 +197,12 @@ func validateTimers(text string, m manifest) error {
 
 // Watch evaluates every open team's watch rules (daemon tick) and sends one notice per new
 // incident, and one escalation per incident that outlasts its notice. It returns the number of
-// notices and escalations sent.
+// notices and escalations sent. No condition holds for a gone subject (watchIncident), so a team
+// whose members are all gone or left is not read at all: an idle daemon opened a transaction per
+// rule of every such team each second.
 func (e *Engine) Watch(ctx context.Context) (int, error) {
-	rows, err := e.db.QueryContext(ctx, `SELECT id, manifest FROM teams WHERE closed_at IS NULL`)
+	rows, err := e.db.QueryContext(ctx, `SELECT id, manifest FROM teams WHERE closed_at IS NULL AND EXISTS (
+		SELECT 1 FROM participants p WHERE p.team_id=teams.id AND p.state<>'gone' AND p.left_at IS NULL)`)
 	if err != nil {
 		return 0, internal(err)
 	}
@@ -389,7 +392,8 @@ func youVerb(what string, self bool) string {
 	return what
 }
 
-// watchIncident evaluates condition cond (duration d, or n for a count) on p.
+// watchIncident evaluates condition cond (duration d, or n for a count) on p. No condition holds
+// for a gone p: Watch skips a team with no member that is not gone, so a new one must keep that.
 func (t *txn) watchIncident(cond string, p participant, d time.Duration, n int) (incident, bool, error) {
 	switch cond {
 	case condIdleTask:
