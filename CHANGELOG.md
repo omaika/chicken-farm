@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fix: a Codex worker could stay idle with unread mail. A mail that came in the moment between
+  the end of its turn and Codex reporting that turn over did not wake it; the mail waited for a
+  newer one. The worker is now woken once the turn is over. From sting8k/piggery v0.10.2 (#26).
+
 ## v0.9.0 - 2026-11-11
 
 After upgrading, run `piggery restart`, then `piggery setup --outdated`: the pi and omp

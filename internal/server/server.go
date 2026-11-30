@@ -165,6 +165,8 @@ func Run(ctx context.Context, cfg Config) error {
 		if err := s.eng.UnbatchedTurn(context.Background(), participantID, runID, event); err != nil {
 			s.log.Warn("turn", "participant", participantID, "run", runID, "event", event, "err", err)
 		}
+	}, OnRewake: func(participantID string) {
+		go s.eng.Rewake(participantID) // a wake writes the run's stdin: never on its stdout reader
 	}, Refused: settings.RefusedCommands}
 	// The refused commands first on every worker's PATH; a failure leaves workers without them.
 	if err := local.WriteRefused(cfg.Dir, settings.RefusedCommands); err != nil {
