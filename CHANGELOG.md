@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fix: a pi, omp, dsh or opencode session that founded a team, reopened one, or closed its own team
+  (and so became solo) in the middle of a run showed the new participant idle in `top` and `ps`,
+  with `last turn -`, until its next run. The run now goes on as the new participant: the daemon
+  sees its turn start, its tool boundaries and its end. The integrations are now pi 8, omp 8, dsh 9
+  and opencode 5: run `piggery restart`, then `piggery setup --outdated`, and restart open sessions
+  of those harnesses or `/reload` pi. From sting8k/piggery v0.11.2.
 - Fix: a worker's tail no longer goes blank after a resume. Each run writes its own log, and
   `piggery tail`, the Tail in `top` and in `web` read only the current one: a worker just restarted
   showed nothing. Its tail now goes back into earlier runs (after a `-- run <id>` line, as
