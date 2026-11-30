@@ -8,6 +8,9 @@
   up as `pre-v22-31-…`). The board and the rework index are kept. To go back to v0.9.0, stop the
   daemon and put that backup in place of `piggery.db`, deleting `piggery.db-wal` and
   `piggery.db-shm`; what happened after the upgrade is lost.
+- Fix: `cc` copies, timer notices and escalations sent to a role still went to a member that had
+  left the team (by founding another), where nobody reads them; a timer also watched such a row.
+  From sting8k/piggery v0.10.1 (#23).
 - Fix: cleanup (`piggery gc`, and the daemon's own) deleted unread mail that a closed team or gone
   solo had sent to someone outside it, and once that person had been given such mail, cleanup of
   the team or solo failed on every run. Mail sent out now stays with its recipient until it is
