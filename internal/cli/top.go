@@ -292,7 +292,7 @@ func (m *topModel) fetch() tea.Cmd {
 		}
 		if tail.worker != sel || tail.path != path {
 			// A new log: its last lines, read back from its end (not the whole file).
-			lines, off, reader, err := lastLines(path, newReader, tailKeep, false)
+			lines, off, reader, err := workerLines(r, path, newReader, tailKeep, false)
 			if err != nil {
 				f.err = err
 				return f

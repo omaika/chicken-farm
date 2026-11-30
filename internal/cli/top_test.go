@@ -749,3 +749,28 @@ func TestTopFetchSavesTheLogCache(t *testing.T) {
 		t.Fatalf("log cache = %+v; want the transcript read to its end", loadLogCache(dir))
 	}
 }
+
+// A worker's tail goes back into its earlier runs while its current one has fewer lines than asked:
+// a reload or resume starts a new log, and a worker just restarted showed nothing (seen live). A run
+// that showed nothing gets no rule; raw (JSON) output gets none at all.
+func TestWorkerTailSpansRuns(t *testing.T) {
+	dir := t.TempDir()
+	for run, body := range map[string]string{
+		"r1": `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"done it"}]}}`,
+		"r2": `{"type":"extension_ui_request","method":"setStatus"}`,
+		"r3": `{"type":"extension_ui_request","method":"setStatus"}`,
+	} {
+		path := local.LogPath(dir, "w", run)
+		os.MkdirAll(filepath.Dir(path), 0o700)
+		os.WriteFile(path, []byte(body+"\n"), 0o600)
+	}
+	r := proto.TailResult{WorkerLog: core.WorkerLog{ParticipantID: "w", RunID: "r3"}, Path: local.LogPath(dir, "w", "r3")}
+	lines, _, _, err := workerLines(r, r.Path, formats[driverLog], 10, false)
+	if err != nil || len(lines) != 2 || !strings.Contains(lines[0], "done it") || lines[1] != "-- run r3" {
+		t.Fatalf("tail lines %q, %v; want r1's line, then the rule of r3", lines, err)
+	}
+	raw, _, _, err := workerLines(r, r.Path, formats[driverLog], 10, true)
+	if err != nil || slices.ContainsFunc(raw, func(l string) bool { return strings.HasPrefix(l, "-- ") }) {
+		t.Fatalf("raw lines %q, %v; want records only", raw, err)
+	}
+}

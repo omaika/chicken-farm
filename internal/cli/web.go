@@ -242,7 +242,7 @@ func (s *webServer) tail(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines, _, _, err := lastLines(path, newReader, n, false)
+	lines, _, _, err := workerLines(tr, path, newReader, n, false)
 	if err != nil {
 		return nil, err
 	}

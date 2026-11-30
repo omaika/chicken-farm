@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/sting8k/piggery/internal/core"
 	"github.com/sting8k/piggery/internal/proto"
@@ -187,6 +190,39 @@ func lastLines(path string, newReader func() transcriptReader, n int, raw bool) 
 			return lines[max(0, len(lines)-n):], off, reader, nil
 		}
 	}
+}
+
+// workerLines is lastLines for what tailSource gave. A worker's run log is topped up with the last
+// lines of its earlier runs (one file each, named by run id, so in time order) while it has fewer
+// than n, each later run after the "-- run <id>" line tail -f writes there (not in raw output): a
+// resume starts a new file, and without them a worker just restarted shows nothing. Only path is
+// read on from off.
+func workerLines(r proto.TailResult, path string, newReader func() transcriptReader, n int, raw bool) ([]string,
+	int64, transcriptReader, error) {
+	lines, off, reader, err := lastLines(path, newReader, n, raw)
+	if err != nil || r.RunID == "" {
+		return lines, off, reader, err
+	}
+	runs, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*.jsonl"))
+	slices.Sort(runs)
+	newer := path
+	for i := len(runs) - 1; i >= 0 && len(lines) < n; i-- {
+		if runs[i] >= newer {
+			continue
+		}
+		older, _, _, err := lastLines(runs[i], newReader, n-len(lines), raw)
+		if err != nil {
+			break
+		}
+		if len(older) == 0 { // a run that showed nothing (restarted before a turn): no rule of its own
+			continue
+		}
+		if !raw {
+			older = append(older, "-- run "+strings.TrimSuffix(filepath.Base(newer), ".jsonl"))
+		}
+		lines, newer = append(older, lines...), runs[i]
+	}
+	return lines, off, reader, nil
 }
 
 // lineStart reports whether off in the file at path begins a line.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: a worker's tail no longer goes blank after a resume. Each run writes its own log, and
+  `piggery tail`, the Tail in `top` and in `web` read only the current one: a worker just restarted
+  showed nothing. Its tail now goes back into earlier runs (after a `-- run <id>` line, as
+  `tail -f` writes) while the current run has fewer lines than asked. From sting8k/piggery v0.14.0.
 - Fix: Claude Code's session identity. `/branch` turned the session into a new solo, and its
   participant went gone with its mail (#25). A session forked outside its process (Paseo's Rewind)
   became a new solo with an empty inbox (#13). After `/clear`, a reconnect of piggery's MCP server
