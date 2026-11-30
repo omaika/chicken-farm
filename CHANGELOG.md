@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fix: a Claude Code turn interrupted with Esc, at a permission prompt or by an SDK client (Paseo)
+  held back wakes and mail until the next prompt, and a permission prompt left with Esc kept the
+  session shown as awaiting permission. Claude sends no hook for an interrupt; piggery now reads
+  Claude's own session status and ends such a turn as interrupted. As after any interrupt, nothing
+  starts on its own: the next mail, or your next prompt, brings the waiting mail. Restart open
+  Claude Code sessions (their piggery MCP server is the old binary until then). Tested with Claude
+  Code 2.1.296. From sting8k/piggery v0.10.1 (#13, #14).
 - Fix: in omp and dsh, mail that arrived at the very last step of a reply was taken as read before
   the model saw it. If the next step or run was stopped (Esc, `piggery abort`, a failure), that mail
   was lost. It is now taken as read only once a model turn that shows it ends, and comes again

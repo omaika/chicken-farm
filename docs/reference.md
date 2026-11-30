@@ -140,8 +140,11 @@ A team already founded keeps the manifest it started with.
 | Context, turns and tail in `top` | yes | yes (its session file) | yes (its transcript) | yes (its rollout; none for an ephemeral thread) |
 
 Mail is held while a session waits on a permission prompt (Claude, Codex, pi) and goes out after it;
-omp does not report one. After Esc in Claude no signal reaches piggery, so the turn closes, unacked,
-at your next prompt.
+omp does not report one. Claude sends no hook after an Esc (at a prompt or a permission prompt) or an
+SDK interrupt: piggery's MCP server reads Claude's own session file (`~/.claude/sessions/<pid>.json`)
+and, once it has said idle for 3 s, ends the turn as interrupted, unacked. Nothing starts on its own;
+the next mail or your next prompt brings the waiting mail. If that file is missing or not as
+expected, the turn closes at your next prompt instead.
 
 ## What `setup` changes
 
