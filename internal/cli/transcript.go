@@ -29,6 +29,12 @@ type transcriptReader interface {
 	read(rec []byte) record
 }
 
+// counter is a reader with a cheaper read for what scan keeps (ctx and turns): the same record
+// as read gives without its line, which costs most of a read (tailLine, clip).
+type counter interface {
+	count(rec []byte) record
+}
+
 // resumable is a reader whose state matters for ctx and turns (not only for tail lines): its state
 // is saved with the offset (logcache.go), so a later call reads on from there with the same result
 // as reading the file from the start.
@@ -56,11 +62,21 @@ var formats = map[string]func() transcriptReader{driverLog: func() transcriptRea
 
 type driverReader struct{}
 
-func (driverReader) read(rec []byte) record {
-	var r record
-	r.ctx, r.hasCtx = contextSize(rec)
-	r.turnEnd = bytes.Contains(rec, []byte(`"turn_end"`)) && recordType(rec) == "turn_end"
+func (d driverReader) read(rec []byte) record {
+	r := d.count(rec)
 	r.line, _ = tailLine(rec)
+	return r
+}
+
+// count parses only a record that can count: most records (streamed updates, tool output) name
+// neither a turn_end nor an assistant message_end. A name found in a string of another record only
+// costs the parse, which decides.
+func (driverReader) count(rec []byte) record {
+	var r record
+	if bytes.Contains(rec, []byte(`"message_end"`)) && bytes.Contains(rec, []byte(`"assistant"`)) {
+		r.ctx, r.hasCtx = contextSize(rec)
+	}
+	r.turnEnd = bytes.Contains(rec, []byte(`"turn_end"`)) && recordType(rec) == "turn_end"
 	return r
 }
 
@@ -74,8 +90,14 @@ func scan(newReader func() transcriptReader, recs [][]byte, st logState) logStat
 			r.load(st.state)
 		}
 	}
+	c, counts := st.reader.(counter)
 	for _, rec := range recs {
-		r := st.reader.read(rec)
+		var r record
+		if counts {
+			r = c.count(rec)
+		} else {
+			r = st.reader.read(rec)
+		}
 		if r.hasCtx {
 			st.tokens, st.seen = r.ctx, true
 		}

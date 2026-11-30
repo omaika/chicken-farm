@@ -469,30 +469,41 @@ func (m *topModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // readLogs brings every run log of each headless member, and each session's transcript, up to
 // date, reading only what each file gained since the last call (prev, by path; not modified). A
 // worker's logs are one file per run (driver/local.LogPath), so turns add up across resumes; a
-// session's are its transcript's.
+// session's are its transcript's. The logs of a participant that is gone are not read: what prev
+// has of them stays (they gain nothing while it is gone), and one never read shows "-". They are
+// most of the bytes on a long-used machine, and top folds gone members.
 func readLogs(dir string, ps proto.PsResult, prev map[string]logState) map[string]logState {
-	out := map[string]logState{}
-	session := func(t *core.Transcript) {
-		if newReader, ok := sessionReader(t); ok {
-			if st, ok := advanceLog(t.Path, newReader, prev[t.Path]); ok {
-				out[t.Path] = st
+	out, seen := map[string]logState{}, map[string]bool{} // seen: read for a live row
+	read := func(path string, newReader func() transcriptReader, gone bool) {
+		if gone { // a live row of the same session (it moved to a team) has read it, or will
+			if st, ok := prev[path]; ok && !seen[path] {
+				out[path] = st
 			}
+			return
+		}
+		seen[path] = true
+		if st, ok := advanceLog(path, newReader, prev[path]); ok {
+			out[path] = st
+		}
+	}
+	session := func(t *core.Transcript, gone bool) {
+		if newReader, ok := sessionReader(t); ok {
+			read(t.Path, newReader, gone)
 		}
 	}
 	for _, s := range ps.Solos {
-		session(s.Transcript)
+		session(s.Transcript, s.State == "gone")
 	}
 	for _, t := range teamsOf(ps) {
 		for _, mem := range t.Members {
+			gone := mem.State == "gone"
 			if !view.Logged(mem) {
-				session(mem.Transcript)
+				session(mem.Transcript, gone)
 				continue
 			}
 			paths, _ := filepath.Glob(filepath.Join(filepath.Dir(local.LogPath(dir, mem.ID, "run")), "*.jsonl"))
 			for _, path := range paths {
-				if st, ok := advanceLog(path, formats[driverLog], prev[path]); ok {
-					out[path] = st
-				}
+				read(path, formats[driverLog], gone)
 			}
 		}
 	}

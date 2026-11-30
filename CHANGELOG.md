@@ -7,6 +7,11 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- `top`, `ps --json` and `ps --view` no longer read the logs of gone members and sessions (they no
+  longer grow), and reading the others skips the records that cannot count without parsing them and
+  builds no tail line for them. On a machine with 4.4 GB of logs a read with no cache took 50 s, now
+  under 1 s. A gone member keeps the context and turns read while it was live; one never read shows
+  `-`. From sting8k/piggery v0.14.0.
 - A member whose turn failed now tells its lead (#44). A worker whose turn ended on an error (an
   overloaded model API after its harness's retries, say) went idle and nobody was told; it was found
   by `tail` much later. The member it reports to now gets one mail from the engine with its name,

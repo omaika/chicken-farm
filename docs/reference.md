@@ -139,6 +139,10 @@ A team already founded keeps the manifest it started with.
 | Role card | system prompt (Codex: developer instructions) | system prompt | MCP instructions | MCP instructions |
 | Context, turns and tail in `top` | yes | yes (its session file) | yes (its transcript) | yes (its rollout; none for an ephemeral thread) |
 
+`top`, `ps --json` and `ps --view` read context and turns from these logs, only what each gained since
+the last read (kept in `cache/logs.json`). The logs of a member or session that is `gone` are not
+read: it keeps the context and turns read while it was live, and one never read shows `-`.
+
 Mail is held while a session waits on a permission prompt (Claude, Codex, pi) and goes out after it;
 omp does not report one. Claude sends no hook after an Esc (at a prompt or a permission prompt) or an
 SDK interrupt: piggery's MCP server reads Claude's own session file (`~/.claude/sessions/<pid>.json`)

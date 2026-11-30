@@ -66,6 +66,48 @@ func TestTopWorkerStats(t *testing.T) {
 	}
 }
 
+// The logs of a gone participant are not read: one never read shows nothing, one read before keeps
+// what was read. A gone row never takes the place of a live row that reads the same transcript.
+func TestTopGoneLogsNotRead(t *testing.T) {
+	dir := t.TempDir()
+	appendTo := func(path, rec string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		f.WriteString(rec + "\n")
+	}
+	path := local.LogPath(dir, "w1", "r1")
+	appendTo(path, `{"type":"turn_end"}`)
+	transcript := &core.Transcript{Path: filepath.Join(dir, "s.jsonl"), Format: "pi"}
+	turn := `{"type":"message","message":{"role":"assistant"}}`
+	appendTo(transcript.Path, turn)
+	ps := func(worker string) proto.PsResult {
+		return proto.PsResult{State: core.State{Teams: []core.TeamState{{Members: []core.MemberState{
+			{ID: "w1", RunID: "r1", Headless: true, Capabilities: []string{core.CapUsage}, State: worker},
+			{ID: "m", Transcript: transcript, State: "idle"},
+			{ID: "old", Transcript: transcript, State: "gone"}}}}}} // m's session's row before it moved
+	}
+	m := &topModel{dir: dir, ps: ps("gone")}
+	if m.logs = readLogs(dir, m.ps, nil); len(m.logs) != 1 || m.stats()["m"].Turns != 1 {
+		t.Fatalf("gone, never read: logs %v; want only the live member's transcript", m.logs)
+	}
+	m.ps = ps("idle")
+	m.logs = readLogs(dir, m.ps, m.logs)
+	appendTo(path, `{"type":"turn_end"}`)
+	appendTo(transcript.Path, turn)
+	m.ps = ps("gone")
+	m.logs = readLogs(dir, m.ps, m.logs)
+	if got := m.stats(); got["w1"].Turns != 1 || got["m"].Turns != 2 {
+		t.Fatalf("stats %+v; want w1 as read before it went (1 turn, its file not read again), m read on (2)", got)
+	}
+}
+
 // Switching the tail from w1 to w2 never shows w1's lines under w2, also while the fetch in
 // flight still carries w1's tail.
 func TestTopTailFollowsTheSelection(t *testing.T) {
