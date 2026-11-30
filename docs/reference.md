@@ -206,8 +206,11 @@ line or `notify: notify` timer is ignored with a warning; `escalate_to: notify` 
   and can add back a blacklisted package. Turn off `pi-peer` while using piggery.
 - **Claude Code**: workers run with your login, user settings, user MCP servers (minus the blacklist)
   and never a repo's project settings; your own hooks run in them too (make a hook that must not exit
-  when `PIGGERY_ID` is set); their sessions are in `~/.claude/projects`. `/clear` keeps a session's
-  participant. Restart Claude sessions that were open during setup.
+  when `PIGGERY_ID` is set); their sessions are in `~/.claude/projects`. `/clear` and `/branch` keep a session's
+  participant, with its mail; an in-process `/resume` of a session another participant has goes on
+  as that participant. A session forked outside its process (Paseo's Rewind, the SDK's
+  `forkSession`) goes on as the participant it was forked from when that one is gone, else it is a
+  solo of its own. Restart Claude sessions that were open during setup.
 - **Codex**: run `piggery setup codex` before using Codex workers or sessions: Codex runs a hook only
   once trusted. Workers use the Codex home of the daemon (`$CODEX_HOME`, else `$HOME/.codex`): a daemon
   started with another `HOME` has no login there and the first turn fails with 401. A worker's

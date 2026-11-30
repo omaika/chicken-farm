@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fix: Claude Code's session identity. `/branch` turned the session into a new solo, and its
+  participant went gone with its mail (#25). A session forked outside its process (Paseo's Rewind)
+  became a new solo with an empty inbox (#13). After `/clear`, a reconnect of piggery's MCP server
+  (a daemon restart is enough) put the old session id back, so a wake named the conversation from
+  before `/clear` (#24). After the session's gate closed its own team, its piggery tools stayed
+  bound to the old row and the close was reported `refused (host.unknown)` although it succeeded
+  (#16). A `SessionEnd` from a process the daemon no longer knows no longer brings its participant
+  back only to end it. Restart open Claude Code sessions. From sting8k/piggery v0.10.1.
 - Fix: a Claude Code turn interrupted with Esc, at a permission prompt or by an SDK client (Paseo)
   held back wakes and mail until the next prompt, and a permission prompt left with Esc kept the
   session shown as awaiting permission. Claude sends no hook for an interrupt; piggery now reads

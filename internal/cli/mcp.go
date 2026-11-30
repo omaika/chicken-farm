@@ -234,10 +234,8 @@ func (s *mcpServer) connect() (*daemonConn, error) {
 	// Without the session's id (Codex gives its MCP server none) the SessionStart hook joins it;
 	// until then identify finds no session with this host (host.unknown) and we try again.
 	if s.host != "" && s.ref != "" {
-		wd, _ := os.Getwd()
 		var jr core.JoinResult
-		if _, err := cl.CallInto(proto.VerbJoinAuto, core.JoinAutoArgs{Cwd: wd, Harness: s.harness, Mode: "interactive",
-			HarnessRef: s.ref, Source: "startup", Host: s.host}, &jr); err != nil {
+		if _, err := cl.CallInto(proto.VerbJoinAuto, s.joinArgs("startup"), &jr); err != nil {
 			cl.Close()
 			return nil, err
 		}
@@ -259,6 +257,16 @@ func (s *mcpServer) connect() (*daemonConn, error) {
 	// connection together, and one without the other fails the call.
 	s.readyOnce.Do(func() { close(s.ready) })
 	return c, nil
+}
+
+// joinArgs joins this session by its host and id (s.ref; the caller checks both are set).
+func (s *mcpServer) joinArgs(source string) core.JoinAutoArgs {
+	wd, _ := os.Getwd()
+	a := core.JoinAutoArgs{Cwd: wd, Harness: s.harness, Mode: "interactive", HarnessRef: s.ref, Source: source, Host: s.host}
+	if s.harness == "claude" && source == "startup" { // the id this process started on may be a fork's
+		a.ParentRef = claudeForkParent(s.ref, "")
+	}
+	return a
 }
 
 func (s *mcpServer) identify(c *daemonConn) error {
@@ -652,7 +660,21 @@ func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
 		if (a.Action == core.AgentFound || a.Action == core.AgentReopen || a.Action == core.AgentClose) && s.host != "" {
 			// This session is now another participant, or the same one in another role: identify
 			// again (auth by host follows it) for its tools and card; Claude re-reads the tools.
+			// Closing its own team leaves the session no live row: join it as the solo it goes on
+			// as (what its next hook would do) first. Without its id (Codex) it cannot: its next
+			// hook joins it and the daemon rebinds this connection; identify meanwhile finds no
+			// row (host.unknown), and the close itself succeeded.
+			closed := a.Action == core.AgentClose
+			if closed && s.ref != "" {
+				var jr core.JoinResult
+				if err := c.call(proto.VerbJoinAuto, s.joinArgs("resume"), &jr); err != nil {
+					return "", err
+				}
+			}
 			if err := s.identify(c); err != nil {
+				if closed && s.ref == "" && ruleID(err) == "host.unknown" {
+					return agentText(a, r), nil
+				}
 				return "", err
 			}
 			id, _ = s.identityWithin(0)
