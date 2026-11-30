@@ -119,8 +119,13 @@ brought up.
 | `limits.messages_per_participant_per_minute` | none | Flood guard; a mail over it is held until you `release` it |
 | `limits.max_respawn_per_hour` | none | A worker resumed that often in an hour is parked and its lead is told |
 
-`none` means no limit. Roles that can spawn need `depth` and `concurrency`. There are no declared
-tools beyond the four: give a role `send` and say in its prompt what to send.
+`none` means no limit; a number is at least 1. Roles that can spawn need `depth` and `concurrency`.
+There are no declared tools beyond the four: give a role `send` and say in its prompt what to send.
+
+A template is refused (by `found`, `team up` and `piggery check`) for a key a role, its `spawn` or
+a routing rule does not have, and for a role name in `can_spawn`, `routing` `from`/`to` or `cc`
+that the template does not have. An unknown top-level key loads with a warning and is ignored.
+A team already founded keeps the manifest it started with.
 
 ## Harness capabilities
 

@@ -9,11 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/oklog/ulid/v2"
+	"github.com/sting8k/piggery/internal/yamlfill"
 	"gopkg.in/yaml.v3"
 )
 
@@ -307,6 +311,41 @@ func noDeclaredTools(text string) error {
 	return nil
 }
 
+// noUnknownKeys refuses a key that a role, its spawn or a routing rule does not have: a typo there
+// would load as a default and show up later as an unrelated denial, or never. Like noDeclaredTools it
+// guards the ways in, not parseManifest, so a team founded before keeps working. The top level is
+// not checked here (topLevelWarnings): a template for a newer piggery may carry a block this one
+// does not know, and must still load.
+func noUnknownKeys(text string) error {
+	var known struct {
+		Roles   map[string]roleSpec  `yaml:"roles"`
+		Routing []routeRule          `yaml:"routing"`
+		Rest    map[string]yaml.Node `yaml:",inline"`
+	}
+	dec := yaml.NewDecoder(strings.NewReader(text))
+	dec.KnownFields(true)
+	if err := dec.Decode(&known); err != nil && !errors.Is(err, io.EOF) {
+		return errf(CodeInvalid, "manifest: %v", err)
+	}
+	return nil
+}
+
+// topLevelWarnings names the top-level keys this binary does not know: they load and are ignored.
+// model: (the old template:) and tools: (removed, refused unless empty) are known.
+func topLevelWarnings(text string) []string {
+	var raw map[string]any
+	_ = yaml.Unmarshal([]byte(text), &raw)
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(raw)) {
+		known := k == "model" || k == "tools" ||
+			slices.ContainsFunc(manifestKeys, func(f yamlfill.Key) bool { return f.Name == k })
+		if !known {
+			out = append(out, fmt.Sprintf("%s: unknown key, ignored by this piggery", k))
+		}
+	}
+	return out
+}
+
 // notifyWarnings are the lines of a manifest that name notify as a target: they load and have no
 // effect, because only the engine writes to notify (an agent's send to it is refused, and a watch
 // rule never fires there). Not refused, so a user's edited template keeps working.
@@ -332,14 +371,14 @@ func notifyWarnings(text string) []string {
 
 // loadManifest is everything a manifest load runs: it parses the manifest, refuses what team up
 // refuses (validManifest: removed tools, timers, roles, limits) and returns what loads but is
-// probably not meant (manifestWarnings, the notify lines). Team up, found and the templates listing
-// read a manifest through it, so they hold one rule set.
+// probably not meant (manifestWarnings, unknown top-level keys, the notify lines). Team up, found
+// and the templates listing read a manifest through it, so they hold one rule set.
 func loadManifest(text string) (manifest, []string, error) {
 	m, err := validManifest(text)
 	if err != nil {
 		return m, nil, err
 	}
-	return m, append(manifestWarnings(m), notifyWarnings(text)...), nil
+	return m, slices.Concat(manifestWarnings(m), topLevelWarnings(text), notifyWarnings(text)), nil
 }
 
 // CheckManifest is loadManifest for a caller that has no use for the parsed manifest (piggery

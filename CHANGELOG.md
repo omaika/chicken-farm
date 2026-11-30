@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A template with a typo inside a role, its `spawn` block or a routing rule no longer founds a
+  team.** An unknown key there (`can_spwan`, `spawn: {modle: …}`), a role name the template does
+  not have in `can_spawn` or routing `from`/`to`, or a limit below 1 is refused with the reason
+  (`none` still switches a limit off); before, the typo became a default and `piggery check` said
+  "No problems". An unknown top-level key loads with a warning. Teams already founded keep their
+  manifest. Run `piggery check` to see what a template of yours would hit. From sting8k/piggery
+  v0.10.1 (#20).
 - Fix: a pi, omp, dsh or opencode session whose process ended right after it joined (before it
   identified, for example one started and stopped at once by another app) stayed `idle` forever in
   `ps` and `top`: `gc` never removed it and the same session could not join again ("participant is
