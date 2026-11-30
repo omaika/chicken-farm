@@ -809,6 +809,16 @@ func (e *env) gc(args []string) error {
 			if len(r.Teams)+len(r.Solos) == 0 {
 				fmt.Fprintln(w, "no closed team or gone solo session is old enough")
 			}
+			for _, f := range r.LogsFailed {
+				fmt.Fprintf(w, "run logs not trimmed, %s\n", f)
+			}
+			if r.LogsTrimmed > 0 {
+				what := "run logs trimmed"
+				if *dry {
+					what = "run logs to trim"
+				}
+				fmt.Fprintf(w, "%s: %d workers, %s freed\n", what, r.LogsTrimmed, view.Tokens(int(r.LogsFreed))+"B")
+			}
 			for _, g := range append(r.Teams, r.Solos...) {
 				state := "dry run"
 				switch {

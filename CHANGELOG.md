@@ -7,6 +7,12 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- `gc` (and the daemon's own gc) now cuts the run logs of workers gone over 7 days in teams that are
+  still open, and of gone solos: older runs are deleted, the last keeps its final 1000 records (at
+  most 5 MB) and 64 KB of stderr. What the dropped records said about context and turns stays in
+  one record at the head of the file, so `top` shows the same numbers. A team kept open for weeks
+  kept every log of every worker that left it (here 3.9 GB of 4.4 GB). A worker with a log written
+  in the last hour (resumed after gc chose it) is left alone. From sting8k/piggery v0.11.0.
 - `top`, `ps --json` and `ps --view` no longer read the logs of gone members and sessions (they no
   longer grow), and reading the others skips the records that cannot count without parsing them and
   builds no tail line for them. On a machine with 4.4 GB of logs a read with no cache took 50 s, now

@@ -32,7 +32,7 @@ you (admin, read from `~/.piggery/admin.token`) and start the daemon if it is no
 | `model <worker> [<provider/model>] [--thinking L] [--team T]` | Change a worker's model or thinking level now, or at its resume |
 | `release <msg_id>` | Deliver a message held by a limit |
 | `why <from> <to> [--team T]` | Every gate check for a send; nothing is sent |
-| `gc --closed-before D [--dry-run]` | Archive, verify and delete closed teams and gone solo sessions; one whose mail to someone outside it is still unread is kept until it is read |
+| `gc --closed-before D [--dry-run]` | Archive, verify and delete closed teams and gone solo sessions; one whose mail to someone outside it is still unread is kept until it is read. Also cuts the run logs of workers gone over 7 days in open teams (and gone solos) to their last run's final 1000 records / 5 MB (`run logs trimmed: N workers, X freed`); `top` shows the same context and turns for them after. A worker with a log written in the last hour runs again and is left alone |
 | `archive show <file> [--table T]` | Print a gc archive (local, no daemon) |
 | `check [--json]` | Local, no daemon, changes nothing: reads `config.yaml`, `harness/*.json`, every template and the `prompts` entries with the loaders the daemon and `team up` use. An error line for what they refuse, then `warning:` lines for what they skip or ignore (a prompt left out, a `to: notify` line, an old `hooks/notify`); exit 1 when any error. `--json`: `{"errors": [], "warnings": []}` |
 | `doctor` | Findings about the daemon's state; exit 1 when any |
@@ -62,7 +62,7 @@ Environment: `PIGGERY_DISABLED=1` makes an adapter inert (a session that must no
 | Key | Default | Meaning |
 |---|---|---|
 | `harness` | `pi` | Harness of a worker whose role and founding session name none: `pi`, `claude`, `codex`, `omp`, `dsh`, `opencode` |
-| `gc.closed_after` | `14d` | Delete (after archiving) a team closed, or a solo session gone, longer than this: `14d`, `36h`, or `off` |
+| `gc.closed_after` | `14d` | Delete (after archiving) a team closed, or a solo session gone, longer than this: `14d`, `36h`, or `off`; the same run (at daemon start, then periodically) cuts the run logs of workers gone over 7 days, as `gc` does. `off` turns both off |
 | `gc.archive_keep` | `30d` | Delete gc archives older than this, or `off`; also for a manual gc |
 | `display.columns` | `[role, state, harness, model, thinking, ctx, turns, unacked, age, since, cwd]` | Columns `top` and `ps` show after the name, in order (`top` has no `unacked` column: its header, team lines and details give it); **live**, read on every run. An unknown name warns and shows the defaults; `-` where a row has no value, `model` is the id without its provider, `thinking` a member's level as its session reports it, else as it was spawned or set (`-` unknown: inherit), `cwd` is blank in the project directory itself |
 | `update.check` | `true` | Once a day the daemon asks GitHub `releases/latest` (the call `update --check` makes) and keeps the tag in `cache/update.json`; while a newer release exists `top`, `ps --view` (`daemon.update`), `setup` and `update --check` say `vX available: piggery update`. Nothing is installed. A build from source (`dev`, `dev-<sha>`) never asks, a failed call is silent and tried again the next day; `false` turns it off (the daemon reads it at its start) |

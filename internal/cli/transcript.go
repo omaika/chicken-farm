@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/sting8k/piggery/internal/core"
+	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/proto"
 )
 
@@ -48,6 +48,7 @@ type record struct {
 	ctx     int    // the context in tokens now, when hasCtx (the latest such record wins)
 	hasCtx  bool   //
 	turnEnd bool   // it ends an assistant turn (turns counts them; each turn once)
+	turns   int    // turns it counts, as turnEnd counts one (a driver log's turn_end, or its trimmed record: many)
 	line    string // it as one tail line, in tailLine's prefixes ("> ", "< ", "assistant: ", "! ", "-- "); "" none
 }
 
@@ -68,15 +69,10 @@ func (d driverReader) read(rec []byte) record {
 	return r
 }
 
-// count parses only a record that can count: most records (streamed updates, tool output) name
-// neither a turn_end nor an assistant message_end. A name found in a string of another record only
-// costs the parse, which decides.
+// count is read without the line: local.RecordUsage, which parses only a record that can count.
 func (driverReader) count(rec []byte) record {
 	var r record
-	if bytes.Contains(rec, []byte(`"message_end"`)) && bytes.Contains(rec, []byte(`"assistant"`)) {
-		r.ctx, r.hasCtx = contextSize(rec)
-	}
-	r.turnEnd = bytes.Contains(rec, []byte(`"turn_end"`)) && recordType(rec) == "turn_end"
+	r.turns, r.ctx, r.hasCtx = local.RecordUsage(rec)
 	return r
 }
 
@@ -104,6 +100,7 @@ func scan(newReader func() transcriptReader, recs [][]byte, st logState) logStat
 		if r.turnEnd {
 			st.turns++
 		}
+		st.turns += r.turns
 	}
 	return st
 }

@@ -354,10 +354,12 @@ func parseRetention(s string) (time.Duration, error) {
 	return d, nil
 }
 
-// gcPlace is where gc archives, and what it removes with a participant: its entries in logs/, run/
-// and sessions/ (the local driver's layout), by its id, nothing else in the directory.
+// gcPlace is where gc archives, what it removes with a participant (its entries in logs/, run/
+// and sessions/: the local driver's layout, by its id, nothing else in the directory), and the
+// run logs it cuts down for one gone for long (local.TrimLogs).
 func gcPlace(dir string) core.GCPlace {
-	return core.GCPlace{ArchiveDir: ArchiveDir(dir), Own: func(key string) []string { return local.OwnPaths(dir, key) }}
+	return core.GCPlace{ArchiveDir: ArchiveDir(dir), Own: func(key string) []string { return local.OwnPaths(dir, key) },
+		TrimLogs: func(key, run string, dry bool) (int64, error) { return local.TrimLogs(dir, key, run, dry) }}
 }
 
 // runGC is one automatic run: gc of teams closed longer than GCClosedAfter (with their run
@@ -398,6 +400,12 @@ func (s *server) autoGC(ctx context.Context) {
 		}
 		if len(res.ExpiredArchives) > 0 {
 			s.log.Info("auto gc", "expired_archives", res.ExpiredArchives)
+		}
+		for _, f := range res.LogsFailed {
+			s.log.Warn("auto gc: run logs not trimmed", "why", f)
+		}
+		if res.LogsTrimmed > 0 {
+			s.log.Info("auto gc", "run_logs_trimmed", res.LogsTrimmed, "bytes_freed", res.LogsFreed)
 		}
 		select {
 		case <-ctx.Done():
