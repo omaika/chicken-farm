@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a
+backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 9,
+omp 9, dsh 10 and opencode 6. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
+`/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
+
 - A member whose turn failed now tells its lead (#44). A worker whose turn ended on an error (an
   overloaded model API after its harness's retries, say) went idle and nobody was told; it was found
   by `tail` much later. The member it reports to now gets one mail from the engine with its name,
@@ -10,15 +15,11 @@
   the mail without it. From sting8k/piggery v0.13.0.
 - Fix (pi): two piggery tools called at once on a fresh session left it unable to join: each
   started the connection again, and the daemon refused the second join of the same session. A tool
-  call made while the session joins now waits for that join. The integrations are now pi 9, omp 9,
-  dsh 10 and opencode 6 (they share the client): run `piggery setup --outdated` and restart open
-  sessions of those harnesses or `/reload` pi. From sting8k/piggery v0.11.0.
+  call made while the session joins now waits for that join. From sting8k/piggery v0.11.0.
 - Fix: a pi, omp, dsh or opencode session that founded a team, reopened one, or closed its own team
   (and so became solo) in the middle of a run showed the new participant idle in `top` and `ps`,
   with `last turn -`, until its next run. The run now goes on as the new participant: the daemon
-  sees its turn start, its tool boundaries and its end. The integrations are now pi 8, omp 8, dsh 9
-  and opencode 5: run `piggery restart`, then `piggery setup --outdated`, and restart open sessions
-  of those harnesses or `/reload` pi. From sting8k/piggery v0.11.2.
+  sees its turn start, its tool boundaries and its end. From sting8k/piggery v0.11.2.
 - Fix: a worker's tail no longer goes blank after a resume. Each run writes its own log, and
   `piggery tail`, the Tail in `top` and in `web` read only the current one: a worker just restarted
   showed nothing. Its tail now goes back into earlier runs (after a `-- run <id>` line, as
@@ -30,25 +31,20 @@
   before `/clear` (#24). After the session's gate closed its own team, its piggery tools stayed
   bound to the old row and the close was reported `refused (host.unknown)` although it succeeded
   (#16). A `SessionEnd` from a process the daemon no longer knows no longer brings its participant
-  back only to end it. Restart open Claude Code sessions. From sting8k/piggery v0.10.1.
+  back only to end it. From sting8k/piggery v0.10.1.
 - Fix: a Claude Code turn interrupted with Esc, at a permission prompt or by an SDK client (Paseo)
   held back wakes and mail until the next prompt, and a permission prompt left with Esc kept the
   session shown as awaiting permission. Claude sends no hook for an interrupt; piggery now reads
   Claude's own session status and ends such a turn as interrupted. As after any interrupt, nothing
-  starts on its own: the next mail, or your next prompt, brings the waiting mail. Restart open
-  Claude Code sessions (their piggery MCP server is the old binary until then). Tested with Claude
+  starts on its own: the next mail, or your next prompt, brings the waiting mail. Tested with Claude
   Code 2.1.296. From sting8k/piggery v0.10.1 (#13, #14).
 - Fix: in omp and dsh, mail that arrived at the very last step of a reply was taken as read before
   the model saw it. If the next step or run was stopped (Esc, `piggery abort`, a failure), that mail
   was lost. It is now taken as read only once a model turn that shows it ends, and comes again
-  otherwise. The integrations are now pi 7, omp 7, dsh 8 and opencode 4 (they share the adapter):
-  run `piggery restart`, then `piggery setup --outdated`, and restart open sessions of those
-  harnesses or `/reload` pi. From sting8k/piggery v0.10.1 (#15).
+  otherwise. From sting8k/piggery v0.10.1 (#15).
 - Fix: in opencode, a run that failed before the model answered (for example, a model that does not
   resolve) with piggery mail in it was nudged again and again and never ended. It now ends failed:
-  the mail is not taken as read and comes again with the next mail. The opencode integration is
-  now 3: run `piggery restart`, then `piggery setup --outdated`, and restart open opencode
-  sessions. From sting8k/piggery v0.10.1 (#27).
+  the mail is not taken as read and comes again with the next mail. From sting8k/piggery v0.10.1 (#27).
 - Fix: a worker whose first start failed before its harness made a session (a model or provider
   that did not resolve) could never be brought back: `agent resume` asked the harness for a session
   that did not exist, although the error said to fix the cause and resume. It now starts a fresh
