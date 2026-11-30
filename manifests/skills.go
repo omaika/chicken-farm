@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -44,6 +45,22 @@ func builtinSkills(src fs.FS) (map[string]map[string][]byte, error) {
 		return nil
 	})
 	return out, err
+}
+
+// BuiltinSkills are the names of the skills built into piggery, sorted.
+func BuiltinSkills() []string {
+	files, err := builtinSkills(builtin)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for name := range files {
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func unpackSkills(home string, src fs.FS) error {

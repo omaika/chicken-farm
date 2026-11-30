@@ -4,9 +4,16 @@
 
 Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a
 backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 11,
-omp 11, dsh 12, opencode 8 and paseo 4. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
+omp 11, dsh 12, opencode 8, paseo 4 and claude 2. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- New (this fork): `piggery setup claude` links each of piggery's skills into Claude's skills
+  directory (`~/.claude/skills/<name>`), so Claude Code (a session you open, a Claude or opencode
+  worker) lists the same copy role cards name, kept up to date by piggery, instead of a copy of its
+  own. A symlink on macOS and Linux, a directory junction on Windows (no admin rights or Developer
+  Mode); where neither can be made, a marked copy that the next setup refreshes. A skill directory
+  there that is yours is kept; one identical to piggery's becomes a link. `setup remove claude`
+  takes out only piggery's links and copies.
 - New template `lead-peer`, the default when a session founds a team without naming one (it was
   `supervisor-executor`): a Lead holds the plan on the board, gives every scope to a Peer and
   judges each result; Peers solve their piece their own way and raise a better way early. It is

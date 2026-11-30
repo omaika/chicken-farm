@@ -12,7 +12,7 @@ var integrationVersions = map[string]int{
 	"omp":      11,
 	"dsh":      12,
 	"opencode": 8,
-	"claude":   1,
+	"claude":   2,
 	"codex":    1,
 	"paseo":    4,
 }

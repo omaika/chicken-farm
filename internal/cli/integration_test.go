@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	piext "github.com/sting8k/piggery/extensions/pi"
 	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/proto"
+	"github.com/sting8k/piggery/manifests"
 )
 
 // What each integration installs, as a digest next to its integer: a change to an embedded
@@ -56,6 +58,8 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 				}
 				files[f] = b
 			}
+			// setup links each built-in skill into Claude's skills: a new one needs a setup run
+			files["skills"] = []byte(strings.Join(manifests.BuiltinSkills(), "\n"))
 			return files
 		},
 		"codex": func() map[string][]byte {
@@ -81,7 +85,7 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 		{"omp", 11, "a33d12b3498c"},
 		{"dsh", 12, "205105eac1a0"},
 		{"opencode", 8, "22cec20c7e14"},
-		{"claude", 1, "ca51aeba0c80"},
+		{"claude", 2, "38e55bf5761b"},
 		{"codex", 1, "c914fad6023c"},
 		{"paseo", 4, "0a12ccfe2b97"},
 	} {
@@ -142,7 +146,7 @@ func TestClaudeLeftoverFilesAreNotAnInstall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"mcpServers":{"piggery":{"command":"/x/piggery","args":["mcp"]}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if n := proto.Notice(DaemonOutdated(dir)); !strings.Contains(n, "claude (v0 < v1)") {
+	if n := proto.Notice(DaemonOutdated(dir)); !strings.Contains(n, fmt.Sprintf("claude (v0 < v%d)", local.IntegrationVersion("claude"))) {
 		t.Fatalf("Claude has piggery's MCP server and the plugin files are old: notice %q", n)
 	}
 }

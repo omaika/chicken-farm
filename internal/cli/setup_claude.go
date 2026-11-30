@@ -285,14 +285,26 @@ func installClaude(dir, self string) (string, error) {
 			return "", err
 		}
 	}
-	if len(did) == 0 {
-		return "claude: piggery is already set up (MCP server and plugin)", nil
+	skills, kept, err := syncClaudeSkills(dir, claudeSkillsDir())
+	if err != nil {
+		return "", err
 	}
-	return backupLines([]string{backup}) + "claude: ran\n  " + strings.Join(did, "\n  ") +
+	var notes string
+	for _, s := range skills {
+		notes += "\nclaude: skill " + s
+	}
+	for _, k := range kept {
+		notes += "\nclaude: skill kept: " + k
+	}
+	if len(did) == 0 {
+		return "claude: piggery is already set up (MCP server, plugin and skills)" + notes, nil
+	}
+	return backupLines([]string{backup}) + "claude: ran\n  " + strings.Join(did, "\n  ") + notes +
 		"\nclaude: sessions started from now on join piggery; restart any that are open.", nil
 }
 
-// removeClaude undoes installClaude: Claude's MCP server, plugin and marketplace, then root.
+// removeClaude undoes installClaude: Claude's MCP server, plugin and marketplace, the skill links,
+// then root.
 func removeClaude(root string) (string, error) {
 	if _, err := exec.LookPath(claudeBin); err != nil {
 		if _, serr := os.Stat(root); serr != nil {
@@ -321,6 +333,11 @@ func removeClaude(root string) (string, error) {
 		}
 		did = append(did, "claude "+strings.Join(c.args, " "))
 	}
+	unlinked, err := unlinkClaudeSkills(filepath.Dir(root), claudeSkillsDir())
+	if err != nil {
+		return "", err
+	}
+	did = append(did, unlinked...)
 	_, statErr := os.Stat(root)
 	if err := os.RemoveAll(root); err != nil {
 		return "", err
@@ -372,6 +389,11 @@ func claudeStatus(root, self string) harnessState {
 		st.Problems = append(st.Problems, problem{"the plugin's hooks run another piggery", fix})
 	default:
 		parts = append(parts, "plugin")
+	}
+	if missing := claudeSkillsMissing(filepath.Dir(root), claudeSkillsDir()); len(missing) > 0 {
+		st.Problems = append(st.Problems, problem{"piggery's skills not in Claude's skills: " + strings.Join(missing, ", "), fix})
+	} else if len(librarySkills(filepath.Dir(root))) > 0 {
+		parts = append(parts, "skills")
 	}
 	if cs.marketplace != "" && !samePath(cs.marketplace, root) {
 		st.Problems = append(st.Problems, problem{fmt.Sprintf("the marketplace %q is %s, not %s", claudeMarketplace, cs.marketplace, root), fix})
