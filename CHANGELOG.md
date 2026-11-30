@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: a pi, omp, dsh or opencode session whose process ended right after it joined (before it
+  identified, for example one started and stopped at once by another app) stayed `idle` forever in
+  `ps` and `top`: `gc` never removed it and the same session could not join again ("participant is
+  live"). It now goes `gone` when its connection closes; solos left over from before go `gone` at
+  the next `piggery restart`. From sting8k/piggery v0.14.0.
 - An idle daemon stays idle: each second it read the timers of every open team, a transaction
   per rule, also of teams whose members are all gone (where no timer can fire). Those teams are no
   longer read. After sting8k/piggery v0.11.0, which skips teams where nobody works; this fork's
