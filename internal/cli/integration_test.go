@@ -77,10 +77,10 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 		version int
 		digest  string
 	}{
-		{"pi", 9, "df4adcb3d171"},
-		{"omp", 9, "a29685206252"},
-		{"dsh", 10, "05f76be53962"},
-		{"opencode", 6, "e45c6b4cee5b"},
+		{"pi", 10, "a7b3496e2e82"},
+		{"omp", 10, "505b1dd4ee79"},
+		{"dsh", 11, "6308578b9ea5"},
+		{"opencode", 7, "a28e4a1df550"},
 		{"claude", 1, "ca51aeba0c80"},
 		{"codex", 1, "c914fad6023c"},
 		{"paseo", 3, "93664ce8a897"},

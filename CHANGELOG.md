@@ -3,16 +3,17 @@
 ## Unreleased
 
 Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a
-backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 9,
-omp 9, dsh 10 and opencode 6. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
+backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 10,
+omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
 - A member whose turn failed now tells its lead (#44). A worker whose turn ended on an error (an
   overloaded model API after its harness's retries, say) went idle and nobody was told; it was found
   by `tail` much later. The member it reports to now gets one mail from the engine with its name,
   its task and the error text, and is woken, to mail it on or tail it. A gate keeps its `failed`
-  notice for your hooks and sends no second mail. Codex workers pass the error text; the others send
-  the mail without it. From sting8k/piggery v0.13.0.
+  notice for your hooks and sends no second mail. Codex, pi and omp pass the error text (a JSON API
+  error as `type: message`); dsh, opencode and Claude send the mail without it. From
+  sting8k/piggery v0.13.0.
 - Fix (pi): two piggery tools called at once on a fresh session left it unable to join: each
   started the connection again, and the daemon refused the second join of the same session. A tool
   call made while the session joins now waits for that join. From sting8k/piggery v0.11.0.

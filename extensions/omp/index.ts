@@ -42,7 +42,7 @@ const modelName = (m?: { provider: string; id: string }) => (m ? `${m.provider}/
 // How a run ended, from its last message: an assistant message that stopped (stop, toolUse, length)
 // is completed; stopReason "error" failed; anything else (aborted, or a run whose last message is
 // not an assistant's) is an abort: never acked.
-const outcomeOf = (m?: { role?: string; stopReason?: string }): "completed" | "aborted" | "error" =>
+const outcomeOf = (m?: { role?: string; stopReason?: string; errorMessage?: string }): "completed" | "aborted" | "error" =>
 	m?.role !== "assistant" || m.stopReason === "aborted" ? "aborted" : m.stopReason === "error" ? "error" : "completed";
 
 // Per-process state that must survive a reload (it re-runs this factory in the same process): the
@@ -397,7 +397,8 @@ export default function piggery(omp: ExtensionAPI) {
 	omp.on("session_stop", async (e: any) => {
 		// Mail the daemon hands back is steered in (deliver, in beforeSettle): omp then ends this run and
 		// starts one that shows it. Nothing is returned: no `block`, no hidden continuation.
-		await turns.beforeSettle(outcomeOf(e.last_assistant_message));
+		// A failed reply names why in errorMessage (omp's pi-ai AssistantMessage): shown to the lead.
+		await turns.beforeSettle(outcomeOf(e.last_assistant_message), false, e.last_assistant_message?.errorMessage);
 	});
 	omp.on("agent_end", async (e: any, c?: ExtensionContext) => {
 		if (c) ctx = c;
@@ -405,7 +406,7 @@ export default function piggery(omp: ExtensionAPI) {
 		// above, or the Human typed one): not a settle.
 		if (e.willContinue || ctx?.hasPendingMessages()) return;
 		const last = e.messages?.[e.messages.length - 1];
-		await turns.endRun(outcomeOf(last));
+		await turns.endRun(outcomeOf(last), last?.errorMessage);
 	});
 
 	const text = (s: string) => ({ content: [{ type: "text" as const, text: s }], details: undefined });

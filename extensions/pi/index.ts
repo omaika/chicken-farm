@@ -365,6 +365,12 @@ export default function piggery(pi: ExtensionAPI) {
 	pi.on("agent_start", () => turns.agentStart());
 	pi.on("turn_start", () => turns.modelTurn());
 	pi.on("turn_end", () => turns.toolBoundary());
+	// A model reply that failed (stopReason error) names why in errorMessage (pi-ai's AssistantMessage;
+	// capture pi-0.87.1-retry-compaction): a failed turn_end carries it for the lead.
+	pi.on("message_end", (e) => {
+		const m = e.message;
+		if (m?.role === "assistant") turns.replied(m.stopReason !== "error", m.errorMessage);
+	});
 	pi.on("agent_before_settle", async (e) => {
 		await turns.beforeSettle(e.outcome);
 	});

@@ -6,6 +6,18 @@
 // agent_start…agent_settled; its key is an id made here and sent with every event of the turn.
 // Calls go out one at a time, in event order.
 
+/** The text of a harness error: a JSON api error gives "<type>: <message>" (either alone if only one is there), anything else as it is. */
+export function errorText(e) {
+	const s = typeof e === "string" ? e : (e?.message ?? "");
+	try {
+		const j = JSON.parse(s);
+		const e = j?.error ?? j;
+		return [e?.type, e?.message].filter((x) => typeof x === "string" && x).join(": ") || s;
+	} catch {
+		return s;
+	}
+}
+
 const OUTCOME = { completed: "ok", aborted: "interrupted", error: "failed" };
 
 export class Turns {
@@ -39,6 +51,7 @@ export class Turns {
 		this.held = false; // a wake came after this run's turn ended, before pi settled
 		this.ended = []; // turn_ends the daemon did not get (it was down), oldest first
 		this.unread = false; // mail was steered in and no model turn has started since
+		this.lastError = ""; // the error text of the last model reply that failed, for a failed turn_end
 	}
 
 	enqueue(fn) {
@@ -67,6 +80,14 @@ export class Turns {
 		return r;
 	}
 
+	/**
+	 * A model reply ended (pi's message_end of an assistant message): ok, or failed with the harness's
+	 * error text, which a failed turn_end of this run carries for the lead (core shows it, never reads it).
+	 */
+	replied(ok, error = "") {
+		this.lastError = ok ? "" : errorText(error);
+	}
+
 	/** A model turn starts inside the run (pi's turn_start, omp's turn_start, dsh's step/start): mail steered before it is in it. */
 	modelTurn() {
 		this.unread = false;
@@ -91,7 +112,7 @@ export class Turns {
 	 * pi's last actionable boundary. Awaited by pi: mail the daemon hands back (block) is steered
 	 * in and pi keeps running the same turn; its next before_settle ends it again.
 	 */
-	beforeSettle(outcome, final = false) {
+	beforeSettle(outcome, final = false, error = "") {
 		const key = this.key;
 		const o = OUTCOME[outcome];
 		if (!key || !o) return this.q;
@@ -105,7 +126,8 @@ export class Turns {
 			const unseen = this.io.pending ? this.unread || this.io.pending() : this.io.reads && o === "ok" && this.unread;
 			if (!final && unseen) return;
 			try {
-				const r = await this.io.event({ event: "turn_end", prompt_id: key, outcome: o });
+				const text = o === "failed" ? errorText(error) || this.lastError : "";
+				const r = await this.io.event({ event: "turn_end", prompt_id: key, outcome: o, ...(text && { error: text }) });
 				if (r?.block && r.text) {
 					this.io.deliver(r.text, true);
 					return;
@@ -126,8 +148,8 @@ export class Turns {
 	 * nothing settles); else the run settles. pi does not call this. Steered mail no model turn
 	 * read ends the turn interrupted (the ack waits for a turn that shows it).
 	 */
-	async endRun(outcome) {
-		await this.beforeSettle(this.io.reads && this.unread ? "aborted" : outcome, true);
+	async endRun(outcome, error = "") {
+		await this.beforeSettle(this.io.reads && this.unread ? "aborted" : outcome, true, error);
 		if (this.key) return;
 		this.settled();
 	}
@@ -135,6 +157,7 @@ export class Turns {
 	settled() {
 		this.running = false;
 		this.unread = false;
+		this.lastError = "";
 		// An abort (Esc, piggery abort, rpc compact) has no before_settle: the turn is over all the
 		// same. End it interrupted: nothing is acked and nothing wakes, but its batch closes, so the
 		// next mail wakes this session again.

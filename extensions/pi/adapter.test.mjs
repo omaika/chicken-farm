@@ -141,3 +141,34 @@ test("mail steered at the run's last boundary keeps the turn open: pi runs on wi
 	assert.deepEqual(shown.at(-1), { text: "#955", steer: true });
 	assert.deepEqual(calls.filter((c) => c.event === "turn_end"), [{ event: "turn_end", prompt_id: "k1", outcome: "ok" }]);
 });
+
+test("a failed turn carries the error text of the reply that failed (a JSON api error gives its type and message); an ok turn carries none", async () => {
+	const { turns, calls } = setup();
+	turns.agentStart();
+	turns.replied(false, '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}');
+	await turns.beforeSettle("error");
+	turns.settled();
+	assert.deepEqual(calls.at(-1), { event: "turn_end", prompt_id: "k1", outcome: "failed", error: "overloaded_error: Overloaded" });
+	turns.agentStart(); // the error of the run before is not this run's
+	turns.replied(true);
+	await turns.beforeSettle("completed");
+	assert.deepEqual(calls.at(-1), { event: "turn_end", prompt_id: "k2", outcome: "ok" });
+	turns.settled();
+	turns.agentStart(); // a run that failed before any reply: no text
+	await turns.beforeSettle("error");
+	assert.deepEqual(calls.at(-1), { event: "turn_end", prompt_id: "k3", outcome: "failed" });
+});
+
+test("pi's own error text (capture pi-0.87.1-retry-compaction, retry_ok) goes as it is; the text an end is given wins (omp)", async () => {
+	const { turns, calls } = setup();
+	const pi503 = '503: {"message":"server overloaded, please retry","type":"overloaded_error"}';
+	turns.agentStart();
+	turns.replied(false, pi503);
+	await turns.beforeSettle("error");
+	turns.settled();
+	assert.equal(calls.at(-1).error, pi503);
+	turns.agentStart();
+	turns.replied(false, "older");
+	await turns.endRun("error", "Model not found: example/no-such-model-xyz");
+	assert.equal(calls.findLast((c) => c.event === "turn_end").error, "Model not found: example/no-such-model-xyz");
+});
