@@ -8,6 +8,10 @@
   up as `pre-v22-31-…`). The board and the rework index are kept. To go back to v0.9.0, stop the
   daemon and put that backup in place of `piggery.db`, deleting `piggery.db-wal` and
   `piggery.db-shm`; what happened after the upgrade is lost.
+- Fix: cleanup (`piggery gc`, and the daemon's own) deleted unread mail that a closed team or gone
+  solo had sent to someone outside it, and once that person had been given such mail, cleanup of
+  the team or solo failed on every run. Mail sent out now stays with its recipient until it is
+  read; the team or solo is kept until then. From sting8k/piggery v0.10.1 (#17).
 - Fix: a Codex worker could stay idle with unread mail. A mail that came in the moment between
   the end of its turn and Codex reporting that turn over did not wake it; the mail waited for a
   newer one. The worker is now woken once the turn is over. From sting8k/piggery v0.10.2 (#26).
