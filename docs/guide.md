@@ -10,7 +10,7 @@ shows one. Install and first steps are in the [README](../README.md).
   added to it (`piggery setup <harness>`), every new session starts **solo**: it is on the farm,
   in no team, with a mailbox and four tools (`send`, `inbox`, `who`, `agent`).
 - **Team**: a group of agents that share a shape. A solo session founds one when you ask ("make a
-  supervisor-executor team for this"); it becomes the team's **gate**, the one that talks to you
+  lead-peer team for this"); it becomes the team's **gate**, the one that talks to you
   and to other teams. Teams are named after their directory.
 - **Role**: what one member of a team may do. The team's **template** says who may write to whom,
   who may spawn workers, which tools each role has, and how many workers may run at once. The
@@ -27,18 +27,18 @@ shows one. Install and first steps are in the [README](../README.md).
 
 1. Add piggery once per harness: `piggery setup pi` (or `claude`, `codex`, `omp`, `dsh`, `opencode`), then
    restart sessions that were open. `piggery setup` alone shows where each harness stands.
-2. Open the harness in your project and ask: *"found a supervisor-executor team to fix the failing
+2. Open the harness in your project and ask: *"found a lead-peer team to fix the failing
    tests"*. The session picks the template (`agent action=templates` lists them), founds the team
    rooted at its directory and becomes the gate. From a shell instead:
-   `piggery team up supervisor-executor --cwd .`.
+   `piggery team up lead-peer --cwd .`.
 3. The gate spawns workers as the template allows, gives them tasks by mail, and gets a handback
    from each. You keep talking to the gate, in your own session.
 
-Built-in templates: `supervisor-executor` (the default: a supervisor splits the goal; executors do the tasks),
+Built-in templates: `lead-peer` (the default: a lead holds the plan and judges each result; peers each solve one piece),
 `slp` (a supervisor steers lanes, side by side when they are separate: one lead each, peers with separate scopes), `council` (a chair asks
 members for independent views on one decision), `amp-like` (a lead does the work and calls an oracle
 or a reviewer that answers once), `gastown-like` (a mayor splits the work, polecats do each task on
-its own branch, a refinery merges them one at a time), `p2p` (peers that talk freely and spawn peers). Each one
+its own branch, a refinery merges them one at a time). Each one
 is drawn, with when to pick it, in [manifests/README.md](../manifests/README.md).
 
 **Mixing harnesses.** A role can name a harness (`spawn: {harness: claude}` in the template); a
@@ -49,7 +49,7 @@ them in `~/.piggery/harness/`).
 
 **Join a team you already have open.** A solo session opened in a team's root directory can be
 admitted by a member whose role may spawn that role: ask the member, "admit the session in
-<name> as executor". Founding, being admitted, or resuming a session that was in a team still open are the only ways into a team for an open session.
+<name> as peer". Founding, being admitted, or resuming a session that was in a team still open are the only ways into a team for an open session.
 
 **Limits.** The template caps how many workers run at once and how fast mail may flow; a mail over
 the cap is held until you `release` it. A template is frozen into a team when it is brought up:
@@ -240,9 +240,9 @@ roles you name, in every project and harness:
 # config.yaml
 prompts:
   - file: rules/code.md                 # relative to ~/.piggery, or absolute
-    roles: [executor, peer, lead]
+    roles: [peer, lead]
   - file: rules/delegation.md
-    roles: [supervisor-executor/supervisor, chair, solo]
+    roles: [slp/supervisor, chair, solo]
 ```
 
 A role is `<role>` (in every template), `<template>/<role>` (that template only; the template is the
@@ -254,7 +254,7 @@ a session already running keeps its card. The list itself needs a restart.
 **Your own template.**
 
 ```sh
-piggery template new mine --from supervisor-executor
+piggery template new mine --from lead-peer
 $EDITOR ~/.piggery/templates/mine/manifest.yaml
 piggery team up mine --cwd .
 ```
@@ -280,7 +280,7 @@ timers:                        # one condition each; see reference.md for all of
 ```
 
 An agent that founds a team picks the template by its `when_to_use` and `when_not_to_use` lines
-(`agent action=templates` lists them); with none named it founds `supervisor-executor`. A team that
+(`agent action=templates` lists them); with none named it founds `lead-peer`. A team that
 turns out to need another shape moves without starting over: `piggery team migrate <team> slp`
 (add `--map old=new` for roles the new template lacks); its members keep their mail and get their
 new role card by mail.

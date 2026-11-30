@@ -77,13 +77,13 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 		version int
 		digest  string
 	}{
-		{"pi", 10, "a7b3496e2e82"},
-		{"omp", 10, "505b1dd4ee79"},
-		{"dsh", 11, "64d4a2bad493"},
-		{"opencode", 7, "e81dac50c160"},
+		{"pi", 11, "314b6a16073a"},
+		{"omp", 11, "a33d12b3498c"},
+		{"dsh", 12, "205105eac1a0"},
+		{"opencode", 8, "22cec20c7e14"},
 		{"claude", 1, "ca51aeba0c80"},
 		{"codex", 1, "c914fad6023c"},
-		{"paseo", 3, "93664ce8a897"},
+		{"paseo", 4, "0a12ccfe2b97"},
 	} {
 		if runtime.GOOS == "windows" && (want.name == "claude" || want.name == "codex") {
 			continue // their hook commands quote the binary's path the Windows way (local.ShellQuote)

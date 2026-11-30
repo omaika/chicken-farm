@@ -221,10 +221,10 @@ func Run(ctx context.Context, cfg Config) error {
 			log.Warn("outdated integration: " + o.String() + ": piggery setup --outdated")
 		}
 	}
-	// A solo uses the limits of the built-in p2p template.
-	soloTemplate, err := manifests.Builtin("p2p")
+	// A solo uses the limits of the built-in lead-peer template.
+	soloTemplate, err := manifests.Builtin("lead-peer")
 	if err != nil {
-		return fmt.Errorf("built-in p2p: %w", err)
+		return fmt.Errorf("built-in lead-peer: %w", err)
 	}
 	runtimes := make([]core.Option, len(drivers))
 	for i, d := range drivers {

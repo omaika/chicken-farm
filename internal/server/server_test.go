@@ -151,7 +151,7 @@ func p2pTeam(t *testing.T, dir string) (core.Team, core.JoinResult, core.JoinRes
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := os.ReadFile("../../manifests/p2p.yaml")
+	manifest, err := os.ReadFile("../../testdata/p2p.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +634,7 @@ func TestTemplatesAction(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put(filepath.Join(cwd, "manifests", "p2p.yaml"), "template: p2p\nsummary: repo peers\nroles: {peer: {tools: [send]}}\n")
+	put(filepath.Join(cwd, "manifests", "lead-peer.yaml"), "template: lead-peer\nsummary: repo peers\nroles: {peer: {tools: [send]}}\n")
 	put(filepath.Join(cwd, "manifests", "repo.yaml"), "template: repo\nroles: {peer: {tools: [send]}}\n")
 	put(filepath.Join(manifests.Dir(dir), "mine", manifests.ManifestFile),
 		"template: mine\nsummary: my flow\nroles:\n  peer: {description: me, tools: [send, inbox, who, agent]}\n")
@@ -654,11 +654,11 @@ func TestTemplatesAction(t *testing.T) {
 		names = append(names, tpl.Name)
 		byName[tpl.Name] = tpl
 	}
-	if strings.Join(names, " ") != "amp-like council gastown-like mine p2p slp supervisor-executor" {
+	if strings.Join(names, " ") != "amp-like council gastown-like lead-peer mine slp" {
 		t.Fatalf("templates = %v; want the home's only", names)
 	}
-	if p := byName["p2p"]; p.Summary == "repo peers" || p.From != filepath.Join(manifests.Dir(dir), "p2p") {
-		t.Fatalf("p2p = %+v; want the unpacked built-in, not <cwd>/manifests", p)
+	if p := byName["lead-peer"]; p.Summary == "repo peers" || p.From != filepath.Join(manifests.Dir(dir), "lead-peer") {
+		t.Fatalf("lead-peer = %+v; want the unpacked built-in, not <cwd>/manifests", p)
 	}
 	if m := byName["mine"]; m.Summary != "my flow" || len(m.Roles) != 1 || m.Roles[0].Description != "me" {
 		t.Fatalf("mine = %+v", m)

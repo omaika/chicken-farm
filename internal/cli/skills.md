@@ -68,7 +68,7 @@ piggery agent merge <branch> merged|conflict|resolved|aborted [--into B] [--note
 
 Only when the Human asks: `found` (start a team from a template, rooted at your directory; you
 become its gate; pick the template whose `when_to_use` fits the goal, default
-`supervisor-executor`), `admit` (take a solo session at your team's root into a role you may
+`lead-peer`), `admit` (take a solo session at your team's root into a role you may
 spawn), `close` (the gate closes its own team; you become solo), `reopen` (a solo at a closed
 team's root opens it again and becomes its gate). In pi these are `piggery_agent` actions.
 

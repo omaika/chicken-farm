@@ -3,10 +3,18 @@
 ## Unreleased
 
 Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a
-backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 10,
-omp 10, dsh 11 and opencode 7. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
+backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 11,
+omp 11, dsh 12, opencode 8 and paseo 4. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- New template `lead-peer`, the default when a session founds a team without naming one (it was
+  `supervisor-executor`): a Lead holds the plan on the board, gives every scope to a Peer and
+  judges each result; Peers solve their piece their own way and raise a better way early. It is
+  `slp` without the Supervisor, with the same board, skills, timers, merges and accept/drop.
+  `piggery template new` copies it by default, and a solo session takes its limits.
+- Removed: the `p2p` and `supervisor-executor` templates. Teams already founded from them keep
+  their manifest; a copy in `~/.piggery/templates` stays until you delete it. Move a team with
+  `piggery team migrate <team> lead-peer --map supervisor=lead --map executor=peer`.
 - Change (`slp`): the Supervisor opens a lane for each part of the goal with its own outcome and
   check, and runs side by side the lanes that do not wait on each other (it kept to one lane
   unless parts were clearly apart). What several lanes build on is its own lane; a lane that builds

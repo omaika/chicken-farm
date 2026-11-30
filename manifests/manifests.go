@@ -86,7 +86,7 @@ func List(home string) ([]Listed, error) {
 }
 
 // Builtin returns the built-in template name as a self-contained manifest (the solo limits
-// come from p2p); none -> an error wrapping fs.ErrNotExist. found never uses it: it reads the home.
+// come from lead-peer); none -> an error wrapping fs.ErrNotExist. found never uses it: it reads the home.
 func Builtin(name string) (string, error) {
 	p := name + ".yaml"
 	raw, err := builtin.ReadFile(p)

@@ -10,8 +10,7 @@ Anyone not connected by an arrow cannot reach the other, and that is on purpose.
 
 | Template | Pick it when |
 | --- | --- |
-| [`p2p`](#p2p) | You want no structure at all, or a starting point for your own |
-| [`supervisor-executor`](#supervisor-executor) | You have a goal that splits into checkable tasks, and you want someone to judge each one |
+| [`lead-peer`](#lead-peer) | You have a goal that needs one plan and several pieces of work, and you want to talk to the one who holds the plan |
 | [`slp`](#slp) | The work is big enough for lanes, each with its own plan, and you want to steer from above |
 | [`council`](#council) | You face one hard decision and want independent opinions before choosing |
 | [`amp-like`](#amp-like) | You want to do the work in one session and call a second brain now and then |
@@ -20,43 +19,27 @@ Anyone not connected by an arrow cannot reach the other, and that is on purpose.
 Start one with `piggery --admin team up <template>`, or let your session found it. Copy one to
 change it: `piggery template new mine --from <template>`.
 
-## p2p
+## lead-peer
 
-No roles, no rules beyond the limits. Every peer can talk to every peer and start more peers.
-Good for trying piggery out, for a few equals working side by side, or as the plain base for a
-template of your own.
-
-```mermaid
-flowchart LR
-    A["peer"] <--> B["peer"]
-    B <--> C["peer"]
-    A <--> C
-    A -. starts .-> B
-    B -. starts .-> C
-    C -. starts .-> A
-```
-
-## supervisor-executor
-
-A foreman and a crew. The supervisor never does the work itself: it cuts your goal into small
-tasks, each with a check that proves it done, hands them out, and reads every result. A result
-that misses the check goes back with a note (`rework`). Executors can argue with a task mid-way;
-that is welcome.
+A lead and the people who do the pieces. You talk to the lead, who holds the plan (pinned on the
+board), gives every piece of work to a peer, reads each result and puts them together; it does
+none of the pieces itself. A peer solves its piece its own way and says early when it sees a better
+way or a problem with the plan. A result that misses its check goes back with a note (`rework`).
+The default when a session founds a team without naming a template.
 
 ```mermaid
 flowchart TD
-    H(["You"]) --> S["supervisor<br/>splits the goal, judges each result"]
-    S -. starts .-> E1["executor"]
-    S -. starts .-> E2["executor"]
-    S -- "task, rework" --> E1
-    S -- "task, rework" --> E2
-    E1 -- "handback, ask" --> S
-    E2 -- "handback, ask" --> S
+    H(["You"]) --> L["lead<br/>plan, judges each result, integrates"]
+    L -. starts .-> P1["peer"]
+    L -. starts .-> P2["peer"]
+    L -- "task, rework" --> P1
+    L -- "task, rework" --> P2
+    P1 -- "handback, ask" --> L
+    P2 -- "handback, ask" --> L
 ```
 
-Executors cannot talk to each other. Anything they need from one another goes through the
-supervisor, which keeps one view of the whole job. A second executor only starts when two tasks
-can really run side by side.
+Peers cannot talk to each other: what they need from one another goes through the lead, which
+keeps one view of the whole job. It is `slp` without the supervisor: one plan, no lanes.
 
 ## slp
 

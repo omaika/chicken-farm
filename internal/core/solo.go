@@ -4,14 +4,14 @@ import "fmt"
 
 // A solo is a participant with no team and no role: a new harness session. It is its own gate: it
 // sees the teams (who), sends to their gates, gets replies, and founds a team. Its role is the
-// implicit "" role of a manifest with these tools and the limits of the built-in p2p template
+// implicit "" role of a manifest with these tools and the limits of the built-in lead-peer template
 // (WithSoloTemplate).
 
 // soloTools are a solo's tools; of agent it may only found.
 var soloTools = []string{"send", "inbox", "who", "agent"}
 
 // WithSoloTemplate takes a solo's limits from manifest text (the server passes the built-in
-// p2p template). Without it a solo has no limits.
+// lead-peer template). Without it a solo has no limits.
 func WithSoloTemplate(text string) Option {
 	return func(e *Engine) {
 		if m, err := parseManifest(text); err == nil {

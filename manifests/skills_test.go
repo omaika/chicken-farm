@@ -27,18 +27,18 @@ func TestSkillsUnpackAndFind(t *testing.T) {
 	if err := Unpack(home); err != nil {
 		t.Fatal(err)
 	}
-	file, desc, ok := FindSkill(home, "supervisor-executor", "test-first")
+	file, desc, ok := FindSkill(home, "lead-peer", "test-first")
 	if !ok || file != edited || WhenToUse(desc) != "Use when I say so." {
 		t.Fatalf("edited skill: %s %q %v", file, desc, ok)
 	}
-	own := filepath.Join(Dir(home), "supervisor-executor", "skills", "test-first")
+	own := filepath.Join(Dir(home), "lead-peer", "skills", "test-first")
 	if err := os.MkdirAll(own, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(own, SkillFile), []byte("---\ndescription: \"the template's. Use for this team.\"\n---\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if file, desc, ok := FindSkill(home, "supervisor-executor", "test-first"); !ok || !strings.HasPrefix(file, own) || WhenToUse(desc) != "Use for this team." {
+	if file, desc, ok := FindSkill(home, "lead-peer", "test-first"); !ok || !strings.HasPrefix(file, own) || WhenToUse(desc) != "Use for this team." {
 		t.Fatalf("template's own skill: %s %q %v", file, desc, ok)
 	}
 	if _, _, ok := FindSkill(home, "slp", "../test-first"); ok {

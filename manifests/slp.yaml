@@ -11,7 +11,7 @@ when_to_use:             # selection criteria: the templates action lists them
   - The work is large enough for several lanes, each with its own plan, branch or worktree, and integration.
   - Owners of separate scopes should be free to question the premise with evidence.
 when_not_to_use:
-  - One supervisor can split the goal into a handful of checkable tasks (supervisor-executor).
+  - One plan is enough for the goal, with no separate lanes (lead-peer).
   - The goal is one decision, not work (council).
 auto_join_role: supervisor   # the founder's role when a session founds a team from this template
 roles:

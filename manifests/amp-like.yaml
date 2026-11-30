@@ -10,7 +10,7 @@ when_to_use:             # selection criteria: the templates action lists them
   - One agent can do the work itself, and a second opinion helps at its hard points (a plan, a bug it is stuck on, a diff).
   - You can give the oracle and the reviewer another model family than the lead.
 when_not_to_use:
-  - The goal splits into many tasks worth doing in parallel (supervisor-executor or gastown-like).
+  - The goal splits into many tasks worth doing in parallel (lead-peer or gastown-like).
   - The goal is one decision that needs several independent opinions (council).
 auto_join_role: lead   # the founder's role when a session founds a team from this template
 roles:

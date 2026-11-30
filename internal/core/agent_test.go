@@ -353,7 +353,7 @@ func TestSpawnStartFailureKeepsTaskForResume(t *testing.T) {
 // taken over.
 func TestJoinAuto(t *testing.T) {
 	dir := t.TempDir()
-	man, err := os.ReadFile("../../manifests/p2p.yaml")
+	man, err := os.ReadFile("../../testdata/p2p.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -171,7 +171,7 @@ func configKeys() []configKey {
 		{"spawn.refused_commands", "[" + strings.Join(d.RefusedCommands, ", ") + "]",
 			"commands a worker's shell must not start: each is a failing command first on its PATH, and a deny rule for a Claude worker (paseo: agents only piggery starts); a guard against mistakes, not a wall"},
 		{"update.check", "true", "ask GitHub once a day whether a newer piggery release is out, and say so in top, setup and update --check; nothing is installed (a dev build never asks)"},
-		{"prompts", "[]", "your prompt files by role, added to those roles' cards: - {file: rules/code.md, roles: [executor, solo, supervisor-executor/supervisor]} (file: relative to this directory or absolute; the file is read at each session start, the list needs a restart)"},
+		{"prompts", "[]", "your prompt files by role, added to those roles' cards: - {file: rules/code.md, roles: [peer, solo, slp/supervisor]} (file: relative to this directory or absolute; the file is read at each session start, the list needs a restart)"},
 	}
 }
 

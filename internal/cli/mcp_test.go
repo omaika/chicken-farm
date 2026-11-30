@@ -347,7 +347,7 @@ func TestMCPCloseOwnTeam(t *testing.T) {
 			json.Unmarshal(b, &r)
 			return r.Content[0].Text, r.IsError
 		}
-		if text, isErr := agent(`{"action":"found","template":"supervisor-executor","name":"t-` + h.harness + `"}`); isErr {
+		if text, isErr := agent(`{"action":"found","template":"lead-peer","name":"t-` + h.harness + `"}`); isErr {
 			t.Fatalf("%s found: %s", h.harness, text)
 		}
 		if text, isErr := agent(`{"action":"close"}`); isErr {

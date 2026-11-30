@@ -69,8 +69,8 @@ func TestUnpackUpgrade(t *testing.T) {
 	if err != nil || !strings.Contains(m, "lead v2") || !strings.Contains(m, "my dev") || strings.Contains(m, "instructions_file") {
 		t.Fatalf("resolve sup = %q, %v", m, err)
 	}
-	if _, err := Resolve("p2p", home); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("p2p (built into the binary, not in this home): %v; want not found", err)
+	if _, err := Resolve("lead-peer", home); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("lead-peer (built into the binary, not in this home): %v; want not found", err)
 	}
 	// A file the user edited to exactly the next version is ours again: v3 updates it.
 	if err := os.WriteFile(filepath.Join(Dir(home), "sup/prompts/dev.md"), []byte("dev v2"), 0o600); err != nil {
@@ -93,7 +93,7 @@ func TestUnpackUpgrade(t *testing.T) {
 // changed) and never over an existing one.
 func TestNew(t *testing.T) {
 	home := t.TempDir()
-	dir, err := New(home, "mine", "supervisor-executor")
+	dir, err := New(home, "mine", "lead-peer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,12 +101,12 @@ func TestNew(t *testing.T) {
 		t.Fatalf("new template %s: %v\n%s", dir, err, m)
 	}
 	// Only the model line changes (it names the team): the rest of the file, comments included.
-	orig, _ := builtin.ReadFile("supervisor-executor.yaml")
+	orig, _ := builtin.ReadFile("lead-peer.yaml")
 	got, _ := os.ReadFile(filepath.Join(dir, ManifestFile))
-	if want := strings.Replace(string(orig), "template: supervisor-executor", "template: mine", 1); string(got) != want {
+	if want := strings.Replace(string(orig), "template: lead-peer", "template: mine", 1); string(got) != want {
 		t.Fatalf("copied manifest:\n%s\nwant:\n%s", got, want)
 	}
-	if _, err := New(home, "mine", "p2p"); err == nil {
+	if _, err := New(home, "mine", "slp"); err == nil {
 		t.Fatal("new over an existing template: want refused")
 	}
 }

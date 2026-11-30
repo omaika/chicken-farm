@@ -86,7 +86,7 @@ Or [build it from source](#build-from-source).
 ## Quick start
 
 1. Open pi, Claude Code, Codex, omp, `dsh web` or opencode in your project.
-2. Ask it for a team: *"make a supervisor-executor team to fix the failing tests"*.
+2. Ask it for a team: *"make a lead-peer team to fix the failing tests"*.
 3. Watch the farm: `piggery top`, or `piggery web --open` in the browser.
 
 More:
@@ -98,8 +98,7 @@ More:
 
 | Template | Who does what |
 | --- | --- |
-| `supervisor-executor` | A supervisor splits the goal into checkable tasks; executors do them. The default. |
-| `p2p` | Peers that talk freely and spawn more peers. |
+| `lead-peer` | A lead holds the plan and judges each result; peers each solve one piece. The default. |
 | `slp` | You steer a supervisor; each lane has a lead and peers, often in its own git worktree. |
 | `council` | A chair asks members for independent views on one hard decision. |
 | `amp-like` | A lead does the work; an oracle (hard reasoning) and a reviewer (diffs) each answer once. |

@@ -10,7 +10,7 @@ when_to_use:             # selection criteria: the templates action lists them
   - The work is many coding tasks that touch different files, each worth its own branch and worktree.
   - The finished branches should land one at a time on an integration branch, tested after each merge.
 when_not_to_use:
-  - The tasks touch the same files, so their branches would keep conflicting (supervisor-executor).
+  - The tasks touch the same files, so their branches would keep conflicting (lead-peer).
   - The work is not code in a git repository, or each lane needs its own plan (slp).
 auto_join_role: mayor   # the founder's role when a session founds a team from this template
 roles:

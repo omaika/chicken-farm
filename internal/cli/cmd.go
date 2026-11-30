@@ -137,15 +137,15 @@ func (e *env) root() *cobra.Command {
 	team := &cobra.Command{Use: "team", Short: "Bring a team up or down, or move it to another template", GroupID: grpTeams}
 	team.AddCommand(
 		e.cmd("up <template|path.yaml> [--cwd D] [--name N]", "Start a team from a template in ~/.piggery/templates", "",
-			"piggery team up supervisor-executor --cwd .\npiggery team up ./team.yaml --cwd . --name demo", authAdmin, e.teamUp),
+			"piggery team up lead-peer --cwd .\npiggery team up ./team.yaml --cwd . --name demo", authAdmin, e.teamUp),
 		e.cmd("down <team>", "Close a team: stop its workers; nothing is acked", "",
 			"piggery team down demo", authAdmin, e.teamDown),
 		e.cmd("migrate <team> <template|path.yaml> [--map old=new]", "Move an open team to another template, keeping its members and mail", "",
-			"piggery team migrate demo slp\npiggery team migrate demo supervisor-executor --map peer=executor", authAdmin, e.teamMigrate),
+			"piggery team migrate demo slp\npiggery team migrate demo lead-peer --map supervisor=lead", authAdmin, e.teamMigrate),
 	)
 	template := &cobra.Command{Use: "template", Short: "Make your own team template", GroupID: grpTeams}
-	template.AddCommand(e.cmd("new <name> [--from <built-in>]", "Copy a built-in (default p2p) to ~/.piggery/templates/<name>", "",
-		"piggery template new review --from supervisor-executor", authLocal,
+	template.AddCommand(e.cmd("new <name> [--from <built-in>]", "Copy a built-in (default lead-peer) to ~/.piggery/templates/<name>", "",
+		"piggery template new review --from slp", authLocal,
 		func(args []string) error { return e.template(append([]string{"new"}, args...)) }))
 	secret := &cobra.Command{Use: "secret", Short: "Keep a credential for a harness profile in the OS keyring", GroupID: grpStart}
 	secret.AddCommand(

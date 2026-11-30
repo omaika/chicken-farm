@@ -16,9 +16,9 @@ func WithTemplates(f func(name, cwd string) (string, error)) Option {
 	return func(e *Engine) { e.templates = f }
 }
 
-// DefaultTemplate is found's template when the caller names none: the loosest template (p2p) has no
-// review loop, so the default is the one where a supervisor judges every result.
-const DefaultTemplate = "supervisor-executor"
+// DefaultTemplate is found's template when the caller names none: a Lead who judges every result
+// and Peers who each solve one piece, with no layer between the Human and the plan.
+const DefaultTemplate = "lead-peer"
 
 // found is `agent action=found`: the caller founds a team from a.Template (default DefaultTemplate), rooted at
 // its cwd and named after the cwd's base name (-2, -3… while an open team has it), and becomes its

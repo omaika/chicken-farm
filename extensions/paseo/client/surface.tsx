@@ -431,5 +431,5 @@ export function PiggerySurface({ theme, layout }: PluginSurfaceProps) {
 export function FarmPanel({ theme, layout, workspaceId }: PluginWorkspacePanelProps) {
   const dir = useWorkspace(workspaceId, (w) => w.directory);
   if (!dir) return <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }} />;
-  return <Shell theme={theme} compact={layout.compact} dir={dir} empty="No team works here yet. Ask your agent: “make a supervisor-executor team for …”" />;
+  return <Shell theme={theme} compact={layout.compact} dir={dir} empty="No team works here yet. Ask your agent: “make a lead-peer team for …”" />;
 }

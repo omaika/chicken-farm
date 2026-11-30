@@ -308,14 +308,14 @@ func writeJSON(path string, v any, force bool) (bool, error) {
 	return true, os.Rename(tmp, path)
 }
 
-// template new <name> [--from <built-in>]: a copy of the current built-in (default p2p) as a new
+// template new <name> [--from <built-in>]: a copy of the current built-in (default lead-peer) as a new
 // template in ~/.piggery/templates for the user to edit. Local, no daemon; refused if it exists.
 func (e *env) template(args []string) error {
 	if len(args) == 0 || args[0] != "new" {
 		return fmt.Errorf("%w: template new <name> [--from <built-in>]", errUsage)
 	}
 	fs := e.flags("template new")
-	from := fs.String("from", "p2p", "built-in to copy ("+strings.Join(manifests.Builtins(), ", ")+")")
+	from := fs.String("from", "lead-peer", "built-in to copy ("+strings.Join(manifests.Builtins(), ", ")+")")
 	pos, err := parse(fs, args[1:])
 	if err != nil {
 		return err

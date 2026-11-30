@@ -1,3 +1,5 @@
+# Test fixture, not a built-in template: a team of equal peers that talk freely and spawn peers,
+# for the engine tests that need no structure.
 # Null model: peers talk freely. Used by step-1 acceptance.
 template: p2p
 summary: Peers that talk freely and spawn more peers; no roles, no review loop.

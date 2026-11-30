@@ -1,0 +1,55 @@
+# lead + peers. The Human talks to the Lead (the session that founds the team); the Lead owns the
+# plan and integration and gives every scope to a Peer. A Peer works with the Lead, not under it:
+# it solves its piece its own way and raises a better way or a problem with the plan as early as it
+# helps; the plan changes at the Lead, who puts the pieces together. slp without the Supervisor:
+# one plan, no lanes. Every role talks with `send`; routing is the fence: a Peer reaches only the
+# Lead. Handbacks, questions and reworks are mail with a kind. The Lead keeps the plan on the board.
+template: lead-peer
+summary: A Lead holds the plan for a goal (code, research, writing, operations…) and puts the pieces together; Peers each solve one piece and think about the goal with the Lead.
+when_to_use:             # selection criteria: the templates action lists them
+  - The goal needs one plan and several pieces of work, done by Peers side by side.
+  - You want to talk to the one who holds the plan, with no layer between.
+when_not_to_use:
+  - The work splits into parts large enough for a plan each, to run as separate lanes (slp).
+  - The goal is one decision, not work (council).
+auto_join_role: lead   # the founder's role when a session founds a team from this template
+roles:
+  lead:
+    description: Settles the goal with the Human, holds the plan on the board, gives each scope to a Peer, judges the evidence, and integrates.
+    instructions_file: prompts/lead-peer/lead.md   # inlined by `piggery --admin team up`
+    tools: [send, inbox, who, agent]
+    can_spawn: [peer]
+    can_pin: true
+    can_set_cwd: true
+    skills: [grilling, pre-mortem, planning-lanes, council]   # piggery's skills for the role: its card names each, when to use it and its file; inherit: none
+    spawn:                 # how piggery starts this role's workers
+      harness: inherit       # inherit: the main session's harness, else config.yaml harness
+      model: inherit         # inherit: harness profile, else the main session's (same harness), else harness default
+      thinking: inherit      # inherit: same chain as model
+      allow_tools: []      # native tools the harness profile turns off that this role keeps
+  peer:
+    description: Solves one piece of the goal its own way, raises a better way or a problem with the plan, and hands back what is true.
+    instructions_file: prompts/lead-peer/peer.md
+    tools: [send, inbox, who]
+    can_spawn: []
+    can_pin: false
+    can_set_cwd: false
+    skills: [test-first, diagnosing-bugs, security-check, test-proof-debt-audit]   # piggery's skills for the role: its card names each, when to use it and its file; inherit: none
+    spawn:                 # how piggery starts this role's workers
+      harness: inherit       # inherit: the main session's harness, else config.yaml harness
+      model: inherit         # inherit: harness profile, else the main session's (same harness), else harness default
+      thinking: inherit      # inherit: same chain as model
+      allow_tools: []      # native tools the harness profile turns off that this role keeps
+routing:
+  - {from: lead, to: peer, allow: true, cc: []}
+  - {from: peer, to: lead, allow: true, cc: []}
+timers:                  # one condition each; escalate_to: told again when the incident outlasts the notice
+  - {on: peer, notify: reports_to, silent_for: 20m}
+  - {on: peer, notify: reports_to, idle_with_task_for: 10m}
+  - {on: peer, notify: reports_to, max_rework: 3, escalate_to: notify}
+  - {on: lead, notify: self, max_rework_across: 3, escalate_to: notify}
+limits:                  # none: no limit
+  depth: 2                 # how deep spawned_by chains may go
+  concurrency: 10           # live workers at once
+  messages_per_participant_per_minute: 30
+  max_respawn_per_hour: none

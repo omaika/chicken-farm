@@ -33,7 +33,7 @@ func newFixture(t *testing.T, db *sql.DB, opts ...core.Option) fixture {
 		t.Cleanup(func() { db.Close() })
 	}
 	e := core.New(db, opts...)
-	man, err := os.ReadFile("../../manifests/p2p.yaml")
+	man, err := os.ReadFile("../../testdata/p2p.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
