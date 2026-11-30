@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The database follows sting8k/piggery's schema: it moves to schema 31 at the first start (a copy
+  of the old one is kept in `~/.piggery/backups/`), so fixes and features from upstream that need
+  its columns can be ported. A database at this fork's old v23 takes upstream's v23 again (backed
+  up as `pre-v22-31-…`). The board and the rework index are kept. To go back to v0.9.0, stop the
+  daemon and put that backup in place of `piggery.db`, deleting `piggery.db-wal` and
+  `piggery.db-shm`; what happened after the upgrade is lost.
 - Fix: a Codex worker could stay idle with unread mail. A mail that came in the moment between
   the end of its turn and Codex reporting that turn over did not wake it; the mail waited for a
   newer one. The worker is now woken once the turn is over. From sting8k/piggery v0.10.2 (#26).

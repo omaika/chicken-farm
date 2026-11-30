@@ -167,8 +167,8 @@ func (e *Engine) Join(ctx context.Context, a JoinArgs) (JoinResult, error) {
 		}
 		res = JoinResult{ID: newID(t.now), Token: token, RunID: newID(t.now), TeamID: teamID}
 		if _, err := t.ExecContext(t.ctx, `INSERT INTO participants
-			(id, run_id, kind, harness, mode, name, cwd, team_id, role, state, state_since, last_activity, token_hash, created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,'idle',?,?,?,?)`,
+			(id, run_id, kind, harness, mode, name, cwd, team_id, role, state, state_since, last_activity, token_hash, created_at, person)
+			VALUES (?,?,?,?,?,?,?,?,?,'idle',?,?,?,?,1)`,
 			res.ID, res.RunID, kind, harness, mode, name, cwd, teamID, a.Role, t.now, t.now, hashToken(token), t.now); err != nil {
 			return internal(err)
 		}

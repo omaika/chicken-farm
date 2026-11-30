@@ -82,8 +82,8 @@ func (e *Engine) found(ctx context.Context, c Caller, a AgentArgs) (AgentResult,
 			return err
 		}
 		if p.team == "" { // a solo moves in
-			if _, err := t.ExecContext(t.ctx, `UPDATE participants SET team_id=?, role=? WHERE id=?`,
-				team.ID, role, p.id); err != nil {
+			if _, err := t.ExecContext(t.ctx, `UPDATE participants SET team_id=?, role=?, joined_at=? WHERE id=?`,
+				team.ID, role, t.now, p.id); err != nil {
 				return internal(err)
 			}
 			res = AgentResult{ParticipantID: p.id, RunID: p.run, TeamID: team.ID, TeamName: name}
@@ -93,8 +93,8 @@ func (e *Engine) found(ctx context.Context, c Caller, a AgentArgs) (AgentResult,
 		res = AgentResult{ParticipantID: newID(t.now), RunID: newID(t.now), Token: token, TeamID: team.ID, TeamName: name}
 		if _, err := t.ExecContext(t.ctx, `INSERT INTO participants
 			(id, run_id, kind, harness, mode, name, cwd, team_id, role, state, state_since, last_activity,
-			 token_hash, harness_ref, created_at)
-			SELECT ?, ?, kind, harness, mode, name, cwd, ?, ?, 'idle', ?, ?, ?, harness_ref, ?
+			 token_hash, harness_ref, created_at, person)
+			SELECT ?, ?, kind, harness, mode, name, cwd, ?, ?, 'idle', ?, ?, ?, harness_ref, ?, 1
 			FROM participants WHERE id=?`,
 			res.ParticipantID, res.RunID, team.ID, role, t.now, t.now, hashToken(token), t.now, p.id); err != nil {
 			return internal(err)

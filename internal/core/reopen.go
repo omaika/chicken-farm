@@ -116,8 +116,8 @@ func (e *Engine) reopen(ctx context.Context, c Caller, a AgentArgs) (AgentResult
 			if err != nil {
 				return err
 			}
-			if _, err := t.ExecContext(t.ctx, `UPDATE participants SET team_id=?, role=?, name=? WHERE id=?`,
-				teamID, role, name, p.id); err != nil {
+			if _, err := t.ExecContext(t.ctx, `UPDATE participants SET team_id=?, role=?, name=?, joined_at=? WHERE id=?`,
+				teamID, role, name, t.now, p.id); err != nil {
 				return internal(err)
 			}
 			gate.team, gate.role, gate.name = teamID, role, name

@@ -85,8 +85,36 @@ var migrate22 string
 //go:embed migrate_23.sql
 var migrate23 string
 
+//go:embed migrate_24.sql
+var migrate24 string
+
+//go:embed migrate_25.sql
+var migrate25 string
+
+//go:embed migrate_26.sql
+var migrate26 string
+
+//go:embed migrate_27.sql
+var migrate27 string
+
+//go:embed migrate_28.sql
+var migrate28 string
+
+//go:embed migrate_29.sql
+var migrate29 string
+
+//go:embed migrate_30.sql
+var migrate30 string
+
+//go:embed migrate_31.sql
+var migrate31 string
+
+//go:embed fork.sql
+var forkSchema string
+
 // migrations[i] takes the DB from version i to i+1. schema.sql is v1; never edit an applied step.
-var migrations = []string{schema, migrate2, migrate3, migrate4, migrate5, migrate6, migrate7, migrate8, migrate9, migrate10, migrate11, migrate12, migrate13, migrate14, migrate15, migrate16, migrate17, migrate18, migrate19, migrate20, migrate21, migrate22, migrate23}
+// The numbers are upstream's: a schema change only this fork has goes in fork.sql.
+var migrations = []string{schema, migrate2, migrate3, migrate4, migrate5, migrate6, migrate7, migrate8, migrate9, migrate10, migrate11, migrate12, migrate13, migrate14, migrate15, migrate16, migrate17, migrate18, migrate19, migrate20, migrate21, migrate22, migrate23, migrate24, migrate25, migrate26, migrate27, migrate28, migrate29, migrate30, migrate31}
 
 // Open opens (creating if needed) the DB file at path with mode 0600, WAL, and the schema applied.
 // An existing DB below the latest schema version is first copied to backups/ next to it (backup).
@@ -120,6 +148,10 @@ func open(dsn, backupDir string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	if _, err := db.Exec(forkSchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: fork schema: %w", err)
+	}
 	return db, nil
 }
 
@@ -141,6 +173,17 @@ func migrate(db *sql.DB, backupDir string) error {
 			return fmt.Errorf("store: unsupported schema version %q", v)
 		}
 		version = n
+		// Before the fork took upstream's numbers its v23 was only the messages_rework index (now
+		// in fork.sql). Such a DB has none of upstream's v23 columns: it takes upstream's v23 now.
+		if version == 23 {
+			var hasWakeSeq int
+			if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('participants') WHERE name='wake_seq'`).Scan(&hasWakeSeq); err != nil {
+				return err
+			}
+			if hasWakeSeq == 0 {
+				version = 22
+			}
+		}
 		if version < len(migrations) && backupDir != "" {
 			if err := backup(db, backupDir, version, len(migrations)); err != nil {
 				return err

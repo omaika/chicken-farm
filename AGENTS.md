@@ -66,7 +66,11 @@ These are the mistakes that are easy to make and expensive to undo.
    action.
 7. **Schema changes are new migrations.** Add `internal/store/migrate_N.sql`; never edit an old
    one. Upstream adds migrations too, so a fork-only migration will collide by number: send
-   schema changes upstream instead of carrying them.
+   schema changes upstream instead of carrying them. The numbered migrations here are upstream's
+   files, unchanged; what only this fork needs is an idempotent statement in
+   `internal/store/fork.sql`, which runs after the migrations on every open. A column upstream's
+   code writes (on join, found, admit, …) is written here too, so its value is true when the
+   feature that reads it is ported.
 8. **Installed integrations carry a version.** When what `setup <harness>` installs changes (an
    extension file, a hook, a config entry), bump that harness's integer in
    `internal/driver/local/integration.go`. A rebuild that installs the same thing keeps it.

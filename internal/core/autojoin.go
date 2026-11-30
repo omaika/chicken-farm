@@ -161,8 +161,8 @@ func (t *txn) insertSession(teamID, role, cwd, run, token string, a JoinAutoArgs
 	path, format := a.transcriptCols()
 	if _, err := t.ExecContext(t.ctx, `INSERT INTO participants
 		(id, run_id, kind, harness, mode, name, cwd, team_id, role, state, state_since, last_activity,
-		 token_hash, harness_ref, created_at, host, session_ref, transcript, transcript_format)
-		VALUES (?,?,'agent',?,?,?,?,?,?,'idle',?,?,?,?,?,?,?,?,?)`,
+		 token_hash, harness_ref, created_at, host, session_ref, transcript, transcript_format, person)
+		VALUES (?,?,'agent',?,?,?,?,?,?,'idle',?,?,?,?,?,?,?,?,?,1)`,
 		id, run, nullStr(a.Harness), nullStr(a.Mode), name, cwd, nullStr(teamID), nullStr(role), t.now, t.now,
 		hashToken(token), a.HarnessRef, t.now, nullStr(a.Host), a.HarnessRef, path, format); err != nil {
 		return "", internal(err)

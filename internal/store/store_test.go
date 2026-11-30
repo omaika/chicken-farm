@@ -20,7 +20,8 @@ func TestOpenMigratesV1File(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := v1.Exec(`INSERT INTO meta(key, value) VALUES ('schema_version', '1');
-		INSERT INTO teams(id, name, model_name, manifest, root_cwd, created_at) VALUES ('T1', 'p2p', 'p2p', 'model: p2p', '/x', 1)`); err != nil {
+		INSERT INTO teams(id, name, model_name, manifest, root_cwd, created_at) VALUES ('T1', 'p2p', 'p2p', 'model: p2p', '/x', 1);
+		INSERT INTO messages(id, seq, thread_id, team_id, from_id, to_id, body, created_at) VALUES ('M1', 1, 'M1', 'T1', 'a', 'board', 'pinned', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	v1.Close()
@@ -31,7 +32,7 @@ func TestOpenMigratesV1File(t *testing.T) {
 	}
 	defer db.Close()
 	var version, team string
-	if err := db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&version); err != nil || version != "23" {
+	if err := db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&version); err != nil || version != "31" {
 		t.Fatalf("version = %q, %v", version, err)
 	}
 	if err := db.QueryRow(`SELECT name FROM teams WHERE id='T1'`).Scan(&team); err != nil || team != "p2p" {
@@ -46,6 +47,61 @@ func TestOpenMigratesV1File(t *testing.T) {
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('participants') WHERE name IN ('turns_no_tool','no_tool_streak')`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("participants tool-streak columns: %d, %v", n, err)
+	}
+	forkSchemaKept(t, db, "M1")
+}
+
+// forkSchemaKept checks what fork.sql keeps after upstream's migrations: the board's view and index
+// (upstream's v30 drops them), the rework index, and pin, a board mail, read through the view.
+func forkSchemaKept(t *testing.T, db *sql.DB, pin string) {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pins', 'messages_board', 'messages_rework')`).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("fork schema: %d of pins, messages_board, messages_rework; %v", n, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pins WHERE id=?`, pin).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("pin %s through the pins view: %d, %v", pin, n, err)
+	}
+}
+
+// A DB the fork took to v23 before it followed upstream's numbers (its v23 was the rework index
+// only) takes upstream's v23 to v31, is backed up as from v22, and keeps its data and the index.
+func TestOpenTakesUpstreamV23OnTheForksV23(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "piggery.db")
+	old, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, ddl := range migrations[:22] {
+		if _, err := old.Exec(ddl); err != nil {
+			t.Fatalf("v%d: %v", i+1, err)
+		}
+	}
+	if _, err := old.Exec(`CREATE INDEX messages_rework ON messages(from_id, seq) WHERE kind = 'rework';
+		INSERT INTO meta(key, value) VALUES ('schema_version', '23') ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+		INSERT INTO teams(id, name, template_name, manifest, root_cwd, created_at) VALUES ('T1', 't', 't', 'model: t', '/x', 1);
+		INSERT INTO messages(id, seq, team_id, from_id, to_id, body, created_at) VALUES ('M1', 1, 'T1', 'a', 'board', 'pinned', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version string
+	if err := db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&version); err != nil || version != "31" {
+		t.Fatalf("version = %q, %v", version, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('participants') WHERE name IN ('wake_seq', 'joined_at', 'person', 'gate_closed', 'model_by_hand')`).Scan(&n); err != nil || n != 5 {
+		t.Fatalf("upstream's participants columns: %d of 5, %v", n, err)
+	}
+	forkSchemaKept(t, db, "M1")
+	if es, _ := filepath.Glob(filepath.Join(dir, "backups", "pre-v22-31-*.db")); len(es) != 1 {
+		t.Fatalf("backups = %v; want one from v22", es)
 	}
 }
 
@@ -166,10 +222,10 @@ func TestOpenBacksUpBeforeMigrating(t *testing.T) {
 		}
 		db.Close()
 	}
-	if got, want := names(), "mine.db pre-v18-23 pre-v19-23 pre-v20-23 pre-v3-4-by-hand.db"; got != want {
+	if got, want := names(), "mine.db pre-v18-31 pre-v19-31 pre-v20-31 pre-v3-4-by-hand.db"; got != want {
 		t.Fatalf("backups = %q; want the 3 newest upgrades, and both other files kept", got)
 	}
-	es, _ := filepath.Glob(filepath.Join(backups, "pre-v20-23-*.db"))
+	es, _ := filepath.Glob(filepath.Join(backups, "pre-v20-31-*.db"))
 	cp, err := sql.Open("sqlite", "file:"+es[0])
 	if err != nil {
 		t.Fatal(err)
