@@ -8,6 +8,9 @@
 - Fix: cleanup never removed a closed team in which a member had been given mail on an earlier
   run of its process (`piggery gc` reported that the team had changed since the archive was
   written, every time). Such teams are now removed. From sting8k/piggery v0.10.2.
+- Fix: `piggery top` read the log cache but never wrote it, so each start read every log again
+  from where `ps --json` last stopped. top now writes the cache after its first read and then
+  once a minute. From sting8k/piggery v0.14.0.
 
 ## v0.9.0 - 2026-11-11
 

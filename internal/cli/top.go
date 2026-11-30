@@ -129,7 +129,14 @@ type topModel struct {
 	setModel   func(core.ModelArgs) error        // applies a model and thinking level (the verb `model`), on a connection of its own
 	still      bool                              // the last message changed nothing drawn (the mouse moved within one target): View keeps the last frame
 	frame      string                            // the last frame drawn
+
+	// logsSaved is when a fetch last wrote logs to the log cache (logcache.go): after the first
+	// read, then at most once a minute, so the next top or ps --json reads on from there.
+	logsSaved time.Time
 }
+
+// topSaveLogs is how often top writes what it read to the log cache, after its first read.
+const topSaveLogs = time.Minute
 
 // killAsk is the worker `x` is asking to kill.
 type killAsk struct{ id, name string }
@@ -152,7 +159,7 @@ func newTopModel(c *Client, dir string) *topModel {
 	h := help.New()
 	h.Styles = helpStyles()
 	h.ShortSeparator = "   "
-	// Its first read starts from what ps --json last read (logcache.go), not from the start of each log.
+	// Its first read starts from what top or ps --json last read (logcache.go), not from the start of each log.
 	fold := loadTopState(dir)
 	return &topModel{c: c, dir: dir, modelRow: -1, side: true, events: fold.Events, notices: fold.Notices, mouse: true, fold: fold, keys: newTopKeys(), help: h,
 		cols: server.DisplayColumns, logs: loadLogCache(dir)}
@@ -244,10 +251,11 @@ type logState struct {
 }
 
 type fetched struct {
-	ps   proto.PsResult
-	tail tailState
-	logs map[string]logState
-	err  error
+	ps        proto.PsResult
+	tail      tailState
+	logs      map[string]logState
+	logsSaved time.Time // set when this fetch wrote logs to the log cache
+	err       error
 }
 
 type tick struct{}
@@ -258,12 +266,17 @@ func (m *topModel) Init() tea.Cmd { return m.fetch() }
 // flight at a time (the next is scheduled when it lands), so the client is not shared.
 func (m *topModel) fetch() tea.Cmd {
 	sel, on, tail, logs := m.sel, m.sideShown() && m.sideTab == sideTail && m.tailable(m.sel), m.tail, m.logs
+	save := time.Since(m.logsSaved) >= topSaveLogs
 	return func() tea.Msg {
 		var f fetched
 		if _, f.err = m.c.CallInto(proto.VerbPs, core.StateArgs{Events: topEvents}, &f.ps); f.err != nil {
 			return f
 		}
 		f.logs = readLogs(m.dir, f.ps, logs)
+		if save { // here, before the model owns f.logs: its readers are not in use
+			saveLogCache(m.dir, f.logs)
+			f.logsSaved = time.Now()
+		}
 		if !on || sel == "" {
 			return f
 		}
@@ -439,6 +452,9 @@ func (m *topModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		m.ps, m.logs, m.loaded = msg.ps, msg.logs, true
+		if !msg.logsSaved.IsZero() {
+			m.logsSaved = msg.logsSaved
+		}
 		if msg.tail.worker == m.sel {
 			m.tail = msg.tail
 		}

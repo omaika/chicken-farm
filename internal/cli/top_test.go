@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/sting8k/piggery/internal/core"
 	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/proto"
+	"github.com/sting8k/piggery/internal/server"
 )
 
 // A worker's context in top is the usage of its latest assistant message_end in its current
@@ -700,5 +702,50 @@ func TestTopStatusFilter(t *testing.T) {
 	again.Update(fetched{ps: ps})
 	if again.fold.Status != "working" {
 		t.Fatalf("a new top filters %q; want working", again.fold.Status)
+	}
+}
+
+// top writes what it read to the log cache, so the next top (or ps --json) reads on from there
+// instead of reading every transcript again (upstream saw 1.6 GB, about 50 s, at each top start).
+func TestTopFetchSavesTheLogCache(t *testing.T) {
+	dir, err := os.MkdirTemp(shortTemp(), "pg") // short: unix socket paths are limited on macOS
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, server.Config{Dir: dir}) }()
+	defer func() { cancel(); <-done }()
+	var session *Client
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if session, err = Dial(dir, false); err == nil { // kept open while top reads: the solo is live
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("server did not come up")
+		}
+	}
+	defer session.Close()
+	transcript := filepath.Join(dir, "sess.jsonl")
+	if err := os.WriteFile(transcript, []byte(`{"type":"message","message":{"role":"user"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var j core.JoinResult
+	if _, err := session.CallInto(proto.VerbJoinAuto, core.JoinAutoArgs{Cwd: dir, Harness: "pi", Mode: "rpc", HarnessRef: "s1",
+		Transcript: &core.Transcript{Path: transcript, Format: "pi"}}, &j); err != nil {
+		t.Fatal(err)
+	}
+	c, err := (&env{admin: true, dir: dir}).connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	m := newTopModel(c, dir)
+	if f := m.fetch()().(fetched); f.err != nil {
+		t.Fatal(f.err)
+	}
+	if st, ok := loadLogCache(dir)[transcript]; !ok || st.off == 0 {
+		t.Fatalf("log cache = %+v; want the transcript read to its end", loadLogCache(dir))
 	}
 }
