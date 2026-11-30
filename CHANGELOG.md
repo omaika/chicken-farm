@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fix: in omp and dsh, mail that arrived at the very last step of a reply was taken as read before
+  the model saw it. If the next step or run was stopped (Esc, `piggery abort`, a failure), that mail
+  was lost. It is now taken as read only once a model turn that shows it ends, and comes again
+  otherwise. The integrations are now pi 7, omp 7, dsh 8 and opencode 4 (they share the adapter):
+  run `piggery restart`, then `piggery setup --outdated`, and restart open sessions of those
+  harnesses or `/reload` pi. From sting8k/piggery v0.10.1 (#15).
 - Fix: in opencode, a run that failed before the model answered (for example, a model that does not
   resolve) with piggery mail in it was nudged again and again and never ended. It now ends failed:
   the mail is not taken as read and comes again with the next mail. The opencode integration is

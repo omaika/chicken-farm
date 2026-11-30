@@ -13,6 +13,7 @@ import (
 
 	dshext "github.com/sting8k/piggery/extensions/dsh"
 	ompext "github.com/sting8k/piggery/extensions/omp"
+	opencodeext "github.com/sting8k/piggery/extensions/opencode"
 	piext "github.com/sting8k/piggery/extensions/pi"
 	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/proto"
@@ -39,8 +40,9 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 			}
 			return files
 		},
-		"omp": func() map[string][]byte { return treeOf(t, ompext.Tree) },
-		"dsh": func() map[string][]byte { return treeOf(t, dshext.Tree) },
+		"omp":      func() map[string][]byte { return treeOf(t, ompext.Tree) },
+		"dsh":      func() map[string][]byte { return treeOf(t, dshext.Tree) },
+		"opencode": func() map[string][]byte { return treeOf(t, opencodeext.Tree) },
 		"claude": func() map[string][]byte {
 			root := t.TempDir()
 			if err := writeClaudePlugin(root, "/x/piggery"); err != nil {
@@ -75,9 +77,10 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 		version int
 		digest  string
 	}{
-		{"pi", 6, "d724fc4446ba"},
-		{"omp", 6, "78dc0d4fe0af"},
-		{"dsh", 7, "c6587266b6ad"},
+		{"pi", 7, "8704438dfffd"},
+		{"omp", 7, "bc3e8db432e3"},
+		{"dsh", 8, "9a41cf864149"},
+		{"opencode", 4, "d8a36033dda6"},
 		{"claude", 1, "ca51aeba0c80"},
 		{"codex", 1, "c914fad6023c"},
 		{"paseo", 3, "93664ce8a897"},

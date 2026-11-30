@@ -8,10 +8,10 @@ import "strings"
 // was keeps it. Status compares these integers, never the build version, and what is installed
 // carries its integer as PIGGERY_INTEGRATION_VERSION=N.
 var integrationVersions = map[string]int{
-	"pi":       6,
-	"omp":      6,
-	"dsh":      7,
-	"opencode": 3,
+	"pi":       7,
+	"omp":      7,
+	"dsh":      8,
+	"opencode": 4,
 	"claude":   1,
 	"codex":    1,
 	"paseo":    3,
