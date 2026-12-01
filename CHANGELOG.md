@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.15.0 - 2026-12-01
 
 Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a
 backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 12,
