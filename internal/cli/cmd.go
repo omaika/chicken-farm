@@ -204,6 +204,8 @@ func (e *env) root() *cobra.Command {
 		e.cmd("gc --closed-before D [--dry-run]", "Archive, verify and delete closed teams", grpMaintain,
 			"piggery gc --closed-before 168h --dry-run", authAdmin, e.gc),
 		archive,
+		e.cmd("audit [--team T]", "Known ways teams go wrong, from what the farm recorded (cards, tasks, asks, skills); no model, changes nothing; exit 1 on a problem", grpMaintain,
+			"piggery audit\npiggery audit --team api --json", authAdmin, e.auditCmd),
 		e.cmd("doctor", "Findings about the daemon's state (exit 1 when any)", grpMaintain,
 			"piggery doctor", authAdmin, e.doctor),
 		e.cmd("check", "Errors and ignored lines in config.yaml, harness profiles, templates and prompts (local; exit 1 when any error)", grpMaintain,

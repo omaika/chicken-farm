@@ -7,6 +7,11 @@ backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrati
 omp 11, dsh 12, opencode 8, paseo 4 and claude 2. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
+- New (this fork): `piggery audit [--team T]` checks the open teams for known ways a team goes
+  wrong, from what the farm recorded, with the evidence: a session that never got its role card, a
+  member gone with its task lost (or never delivered), an ask left hanging, a role's skill that is
+  not installed or that no member of the role ever read. It calls no model and changes nothing;
+  exit 1 on a problem.
 - Fix (Claude, Codex): a session that founds, reopens or closes a team mid-session now gets its
   new role card (its role's instructions and skills) with the answer. The MCP server identified
   again for its tools, which counted the card as shown, so no hook gave it: a Supervisor that

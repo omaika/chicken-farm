@@ -184,6 +184,9 @@ func (t *txn) sharedPrompt(template, role string) string {
 	return t.shared(template, role)
 }
 
+// CardMark is the words that open the role card of role in team: what shows a transcript has it.
+func CardMark(role, team string) string { return fmt.Sprintf("role %q in piggery team %q", role, team) }
+
 // roleCard is the plain-text card put in every run's system prompt. It never contains tokens.
 func (t *txn) roleCard(p participant, m manifest) (string, error) {
 	if p.team == "" {
@@ -194,7 +197,7 @@ func (t *txn) roleCard(p participant, m manifest) (string, error) {
 		return "", internal(err)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "You are %s, role %q in piggery team %q (template %s).\n", p.name, p.role, team, m.Template)
+	fmt.Fprintf(&b, "You are %s, %s (template %s).\n", p.name, CardMark(p.role, team), m.Template)
 	if ins := strings.TrimSpace(m.Roles[p.role].Instructions); ins != "" {
 		b.WriteString("\n" + WithToolNames(ins, p.toolPrefix) + "\n")
 	}
