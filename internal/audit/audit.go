@@ -50,13 +50,18 @@ type Input struct {
 
 // Run runs every check on in.
 func Run(in Input) []Finding {
+	return append(Problems(in), skillUnread(in.Dir, in.Teams)...)
+}
+
+// Problems runs only the checks that find problems (what the daemon tells teams). It does not
+// count skill reads, which scans every member's run logs and transcript for an info finding.
+func Problems(in Input) []Finding {
 	var out []Finding
 	for _, t := range in.Teams {
 		out = append(out, cardChecks(t)...)
 		out = append(out, mailChecks(t, in.Mail[t.ID], in.Now)...)
 	}
-	out = append(out, skillChecks(in.Dir, in.Teams)...)
-	return out
+	return append(out, skillMissing(in.Dir, in.Teams)...)
 }
 
 // cardChecks: a Claude or Codex session in the team whose transcript never had its role card.
@@ -185,9 +190,30 @@ func mailChecks(t core.TeamState, mail []core.MailRow, now time.Time) []Finding 
 	return out
 }
 
-// skillChecks: a skill a role lists that has no SKILL.md (problem), and one no member of that role
-// ever read (info), counted by role over every team.
-func skillChecks(dir string, teams []core.TeamState) []Finding {
+// skillMissing: a skill a role lists that has no SKILL.md, once per team and role.
+func skillMissing(dir string, teams []core.TeamState) []Finding {
+	var out []Finding
+	told := map[string]bool{}
+	for _, t := range teams {
+		for _, m := range t.Members {
+			if m.Skills == nil {
+				continue
+			}
+			for _, s := range *m.Skills {
+				if k := t.Name + "/" + m.Role + "/" + s; !told[k] && !skillInstalled(dir, s) {
+					told[k] = true
+					out = append(out, Finding{Level: LevelProblem, Kind: "skill_missing", Team: t.Name, TeamID: t.ID, Role: m.Role, Skill: s,
+						Detail: fmt.Sprintf("role %s lists skill %s, which has no SKILL.md in %s", m.Role, s, manifests.SkillsDir(dir))})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// skillUnread: an installed skill a role lists that no member of that role ever read (info),
+// counted by role over every team.
+func skillUnread(dir string, teams []core.TeamState) []Finding {
 	type roleUse struct {
 		members int
 		teams   map[string]bool
@@ -195,8 +221,6 @@ func skillChecks(dir string, teams []core.TeamState) []Finding {
 		used    map[string]int
 	}
 	byRole := map[string]*roleUse{}
-	var out []Finding
-	missing := map[string]bool{}
 	for _, t := range teams {
 		for _, m := range t.Members {
 			if m.Skills == nil || len(*m.Skills) == 0 {
@@ -211,11 +235,6 @@ func skillChecks(dir string, teams []core.TeamState) []Finding {
 			u.teams[t.Name] = true
 			for _, s := range *m.Skills {
 				u.listed[s] = true
-				if !skillInstalled(dir, s) && !missing[t.Name+"/"+m.Role+"/"+s] {
-					missing[t.Name+"/"+m.Role+"/"+s] = true
-					out = append(out, Finding{Level: LevelProblem, Kind: "skill_missing", Team: t.Name, TeamID: t.ID, Role: m.Role, Skill: s,
-						Detail: fmt.Sprintf("role %s lists skill %s, which has no SKILL.md in %s", m.Role, s, manifests.SkillsDir(dir))})
-				}
 			}
 			for s, n := range skillUses(memberFiles(dir, m), *m.Skills) {
 				u.used[s] += n
@@ -227,6 +246,7 @@ func skillChecks(dir string, teams []core.TeamState) []Finding {
 		roles = append(roles, r)
 	}
 	sort.Strings(roles)
+	var out []Finding
 	for _, r := range roles {
 		u := byRole[r]
 		var skills []string
@@ -235,7 +255,7 @@ func skillChecks(dir string, teams []core.TeamState) []Finding {
 		}
 		sort.Strings(skills)
 		for _, s := range skills {
-			if u.used[s] > 0 || !skillInstalled(dir, s) { // a missing one is already a problem
+			if u.used[s] > 0 || !skillInstalled(dir, s) { // a missing one is a problem of its own
 				continue
 			}
 			out = append(out, Finding{Level: LevelInfo, Kind: "skill_unread", Role: r, Skill: s,

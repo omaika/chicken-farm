@@ -67,7 +67,7 @@ Environment: `PIGGERY_DISABLED=1` makes an adapter inert (a session that must no
 | `harness` | `pi` | Harness of a worker whose role and founding session name none: `pi`, `claude`, `codex`, `omp`, `dsh`, `opencode` |
 | `gc.closed_after` | `14d` | Delete (after archiving) a team closed, or a solo session gone, longer than this: `14d`, `36h`, or `off`; the same run (at daemon start, then periodically) cuts the run logs of workers gone over 7 days, as `gc` does. `off` turns both off |
 | `gc.archive_keep` | `30d` | Delete gc archives older than this, or `off`; also for a manual gc |
-| `audit.every` | `30m` | How often the daemon runs the checks of `piggery audit` on the open teams (the first run 2 min after it starts) and tells each new problem as a notice of kind `audit`: a duration of at least `1m` (`30m`, `2h`), or `off`, which leaves `piggery audit` by hand |
+| `audit.every` | `30m` | How often the daemon runs the problem checks of `piggery audit` (not the count of skill reads) on the open teams (the first run 2 min after it starts) and tells each new problem as a notice of kind `audit`: a duration of at least `1m` (`30m`, `2h`), or `off`, which leaves `piggery audit` by hand |
 | `display.columns` | `[role, state, harness, model, thinking, ctx, turns, unacked, age, since, cwd]` | Columns `top` and `ps` show after the name, in order (`top` has no `unacked` column: its header, team lines and details give it); **live**, read on every run. An unknown name warns and shows the defaults; `-` where a row has no value, `model` is the id without its provider, `thinking` a member's level as its session reports it, else as it was spawned or set (`-` unknown: inherit), `cwd` is blank in the project directory itself |
 | `update.check` | `true` | Once a day the daemon asks GitHub `releases/latest` (the call `update --check` makes) and keeps the tag in `cache/update.json`; while a newer release exists `top`, `ps --view` (`daemon.update`), `setup` and `update --check` say `vX available: piggery update`. Nothing is installed. A build from source (`dev`, `dev-<sha>`) never asks, a failed call is silent and tried again the next day; `false` turns it off (the daemon reads it at its start) |
 | `spawn.allowed_roots` | `[]` | Absolute directories outside a team's root where a worker may be placed with a `cwd` (the root and its repo's git worktrees always may) |
@@ -203,7 +203,7 @@ file) is not run; `piggery check` warns about it. `setup notify` writes and list
 | `failed` | the gate's turn on team mail failed: that mail waits for new mail to be given again |
 | `gate_lost` | a team has no live member left (its mail and workers wait for the next gate) |
 | `watch` | a timer escalated to `notify`: a member's incident (idle with a task, unanswered mail, too many reworks…) outlasted the notice to its team |
-| `audit` | the daemon's audit (every `audit.every`, 30 min by default, first 2 min after start; the checks of `piggery audit`) found a problem in an open team; each problem once, also across restarts |
+| `audit` | the daemon's audit (every `audit.every`, 30 min by default, first 2 min after start; the problem checks of `piggery audit`) found a problem in an open team; each problem once, also across restarts |
 
 Only the engine writes to `notify`: an agent's send to it is refused, and a `to: notify` routing
 line or `notify: notify` timer is ignored with a warning; `escalate_to: notify` is the engine's own.

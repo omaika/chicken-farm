@@ -90,6 +90,11 @@ func TestAuditSkills(t *testing.T) {
 		got["skill_unread read"] != "" || got["skill_unread native"] != "" {
 		t.Fatalf("findings %v; want unread as info, gone-skill missing, read and native used", got)
 	}
+	// The daemon's audit runs often: it finds the problem without counting reads.
+	ps := Problems(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}})
+	if len(ps) != 1 || ps[0].Kind != "skill_missing" || ps[0].Skill != "gone-skill" {
+		t.Fatalf("problems %v; want only gone-skill missing", ps)
+	}
 }
 
 // A member gone with its latest task neither handed back nor accepted or dropped lost that task (one

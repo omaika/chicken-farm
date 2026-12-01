@@ -31,7 +31,7 @@ func auditNotices(ctx context.Context, eng *core.Engine, dir string, now time.Ti
 		return 0, err
 	}
 	n := 0
-	for _, f := range audit.Run(in) {
+	for _, f := range audit.Problems(in) {
 		if f.Level != audit.LevelProblem || f.TeamID == "" {
 			continue
 		}

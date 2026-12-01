@@ -18,8 +18,8 @@ omp 12, dsh 13, opencode 9, paseo 4 and claude 2. Then restart open pi, omp, dsh
   member gone with its task lost (or never delivered), an ask left hanging, a role's skill that is
   not installed or that no member of the role ever read. It calls no model and changes nothing;
   exit 1 on a problem.
-- New (this fork): the daemon runs the same checks on the open teams every 30 minutes (first two
-  minutes after it starts) and tells you each problem once, as a notice of kind `audit` in `top`,
+- New (this fork): the daemon runs the problem checks on the open teams every 30 minutes (first two
+  minutes after it starts; it does not count skill reads, which only `piggery audit` reports) and tells you each problem once, as a notice of kind `audit` in `top`,
   `ps` and your notify hooks; a problem still there is not told again, also after a restart.
   `audit.every` in `config.yaml` sets how often (`2h`), or `off` to audit only by hand.
 - Fix (Claude, Codex): a session that founds, reopens or closes a team mid-session now gets its
