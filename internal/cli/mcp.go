@@ -246,8 +246,12 @@ func (s *mcpServer) connect() (*daemonConn, error) {
 		cl.AsParticipant(s.id, s.token)
 	}
 	c := newDaemonConn(cl)
-	// At start the card goes out as the server's instructions; a reconnect keeps the role it had.
-	if err := s.identify(c, false); err != nil {
+	// At start the card goes out as the server's instructions. A reconnect shows the model no card:
+	// if the role changed while no connection could carry the push, the next hook gives it.
+	s.mu.Lock()
+	reconnect := s.ident != nil
+	s.mu.Unlock()
+	if err := s.identify(c, reconnect); err != nil {
 		c.close()
 		return nil, err
 	}

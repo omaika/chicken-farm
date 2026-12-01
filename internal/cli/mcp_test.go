@@ -748,4 +748,19 @@ func TestMCPCallWaitsThroughReconnect(t *testing.T) {
 	if txt, err := send(); err != nil || txt != "sent #7" {
 		t.Fatalf("send across the reconnect = %q, %v; want it to wait for the new connection", txt, err)
 	}
+	// The model saw the card at start only: a reconnect must not mark a card it never saw (a role
+	// changed while the connection was down) as seen.
+	d.mu.Lock()
+	var unseen []bool
+	for _, c := range d.calls {
+		if c.Verb == proto.VerbIdentify {
+			var a core.IdentifyArgs
+			json.Unmarshal(c.Args, &a)
+			unseen = append(unseen, a.CardUnseen)
+		}
+	}
+	d.mu.Unlock()
+	if !slices.Equal(unseen, []bool{false, true}) {
+		t.Fatalf("identify card_unseen %v; want false at start, true on the reconnect", unseen)
+	}
 }

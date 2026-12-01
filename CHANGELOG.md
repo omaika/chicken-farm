@@ -13,6 +13,9 @@ omp 12, dsh 13, opencode 9, paseo 4 and claude 2. Then restart open pi, omp, dsh
   itself, as before.
 - Fix (omp): a run that fails with steered mail no model turn read ends failed with the harness's
   error text, so its lead is told; it ended interrupted and nobody heard of the failure.
+- Fix (Claude, Codex): when the piggery MCP server reconnects to the daemon, a role changed while
+  it was away keeps its card due, and the session's next hook gives it; the reconnect counted the
+  card as shown.
 - New (this fork): `piggery audit [--team T]` checks the open teams for known ways a team goes
   wrong, from what the farm recorded, with the evidence: a session that never got its role card, a
   member gone with its task lost (or never delivered), an ask left hanging, a role's skill that is
