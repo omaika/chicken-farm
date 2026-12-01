@@ -110,6 +110,7 @@ one JSON line on stdin: `id, kind, team, gate, dir, body, created_at`. `gate` is
 | `failed` | the gate's turn on team mail failed: that mail waits for new mail to be given again |
 | `gate_lost` | a team has no live member left (its mail and workers wait for the next gate) |
 | `watch` | a template's timer escalated to you: a member idle with its task, mail left unanswered, or a task reworked too often, after its team was told |
+| `audit` | the daemon found a problem in an open team as `piggery audit` does (a session without its role card, a task lost with its member, an ask left hanging, a skill not installed); each one once |
 
 It never fires for a chat turn of yours, a turn that is not over mail, an interrupted turn, a
 headless worker, or a member that is not the gate; whether you are looking at the session is for

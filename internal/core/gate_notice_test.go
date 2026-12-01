@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,5 +193,25 @@ func TestHeadlessGateNeverNotifies(t *testing.T) {
 	}
 	if len(sunk) != 0 {
 		t.Fatalf("a headless gate notified: %v", sunk)
+	}
+}
+
+// An audit finding reaches the Human as a notice of kind audit, once per key: the daemon audits
+// again and again (and after each restart), and a finding still there must not be told twice.
+func TestAuditNoticeOncePerKey(t *testing.T) {
+	f := newGCFixture(t, "api")
+	var sunk []string
+	core.WithNotifySink(func(id string) { sunk = append(sunk, id) })(f.e)
+	for _, key := range []string{"task_lost|T|w1", "task_lost|T|w1", "ask_unanswered|T|sup|#20"} {
+		if _, err := f.e.AuditNotice(ctx, f.teams["api"], key, "finding "+key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := f.e.Notices(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(n) != 2 || len(sunk) != 2 || n[0].Kind != "audit" || n[0].Team != "api" || !strings.HasPrefix(n[1].Body, "finding task_lost") {
+		t.Fatalf("notices %+v, hooks run %d; want two audit notices (one per key) in team api", n, len(sunk))
 	}
 }

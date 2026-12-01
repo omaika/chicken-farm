@@ -267,6 +267,8 @@ func Run(ctx context.Context, cfg Config) error {
 	go s.tick(ctx)
 	s.wg.Add(1)
 	go s.autoGC(ctx) // after reconcile, now and then every day
+	s.wg.Add(1)
+	go s.autoAudit(ctx) // problems in open teams, told once as notices
 
 	go func() {
 		<-ctx.Done()

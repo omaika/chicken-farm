@@ -1,4 +1,4 @@
-package cli
+package audit
 
 import (
 	"encoding/json"
@@ -28,7 +28,17 @@ func writeLines(t *testing.T, path string, recs ...any) {
 	}
 }
 
-func findingKeys(fs []finding) map[string]bool {
+func writeSkill(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name, "SKILL.md"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func findingKeys(fs []Finding) map[string]bool {
 	out := map[string]bool{}
 	for _, f := range fs {
 		out[f.Kind+" "+f.Who] = true
@@ -48,7 +58,7 @@ func TestAuditCardMissing(t *testing.T) {
 		{ID: "s2", Name: "sup2", Role: "supervisor", State: "idle", Harness: "claude", Transcript: &core.Transcript{Path: with, Format: "claude"}},
 		{ID: "w1", Name: "w1", Role: "peer", State: "idle", Harness: "claude", Headless: true},
 	}}
-	got := findingKeys(audit(auditInput{dir: dir, now: time.Now(), teams: []core.TeamState{team}}))
+	got := findingKeys(Run(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}}))
 	if !got["card_missing sup"] || got["card_missing sup2"] || got["card_missing w1"] {
 		t.Fatalf("findings %v; want card_missing for sup only", got)
 	}
@@ -71,12 +81,12 @@ func TestAuditSkills(t *testing.T) {
 	skills := []string{"read", "unread", "native", "gone-skill"}
 	team := core.TeamState{Name: "api", Members: []core.MemberState{
 		{ID: "l1", Name: "l1", Role: "lead", State: "idle", Headless: true, RunID: "r1", Skills: &skills}}}
-	fs := audit(auditInput{dir: dir, now: time.Now(), teams: []core.TeamState{team}})
+	fs := Run(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}})
 	got := map[string]string{}
 	for _, f := range fs {
 		got[f.Kind+" "+f.Skill] = f.Level
 	}
-	if got["skill_unread unread"] != levelInfo || got["skill_missing gone-skill"] != levelProblem ||
+	if got["skill_unread unread"] != LevelInfo || got["skill_missing gone-skill"] != LevelProblem ||
 		got["skill_unread read"] != "" || got["skill_unread native"] != "" {
 		t.Fatalf("findings %v; want unread as info, gone-skill missing, read and native used", got)
 	}
@@ -112,7 +122,7 @@ func TestAuditTasksAndAsks(t *testing.T) {
 		{Seq: 32, FromID: "R", ToID: "L", ReplyTo: 31, Body: "pause; logging in now", CreatedAt: ago(80 * time.Minute)},
 	}
 	got := map[string]bool{}
-	for _, f := range audit(auditInput{dir: t.TempDir(), now: now, teams: []core.TeamState{team}, mail: map[string][]core.MailRow{"T": mail}}) {
+	for _, f := range Run(Input{Dir: t.TempDir(), Now: now, Teams: []core.TeamState{team}, Mail: map[string][]core.MailRow{"T": mail}}) {
 		got[f.Kind+" "+f.Who+" "+strings.Join(f.Evidence, ",")] = true
 		if f.Kind == "task_lost" && !strings.Contains(f.Detail, "never delivered") {
 			t.Fatalf("lost task: %q; want it to say the task was never delivered", f.Detail)

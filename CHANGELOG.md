@@ -12,6 +12,9 @@ omp 11, dsh 12, opencode 8, paseo 4 and claude 2. Then restart open pi, omp, dsh
   member gone with its task lost (or never delivered), an ask left hanging, a role's skill that is
   not installed or that no member of the role ever read. It calls no model and changes nothing;
   exit 1 on a problem.
+- New (this fork): the daemon runs the same checks on the open teams every 30 minutes (first two
+  minutes after it starts) and tells you each problem once, as a notice of kind `audit` in `top`,
+  `ps` and your notify hooks; a problem still there is not told again, also after a restart.
 - Fix (Claude, Codex): a session that founds, reopens or closes a team mid-session now gets its
   new role card (its role's instructions and skills) with the answer. The MCP server identified
   again for its tools, which counted the card as shown, so no hook gave it: a Supervisor that

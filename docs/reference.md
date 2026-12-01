@@ -202,6 +202,7 @@ file) is not run; `piggery check` warns about it. `setup notify` writes and list
 | `failed` | the gate's turn on team mail failed: that mail waits for new mail to be given again |
 | `gate_lost` | a team has no live member left (its mail and workers wait for the next gate) |
 | `watch` | a timer escalated to `notify`: a member's incident (idle with a task, unanswered mail, too many reworks…) outlasted the notice to its team |
+| `audit` | the daemon's audit (every 30 min, first 2 min after start; the checks of `piggery audit`) found a problem in an open team; each problem once, also across restarts |
 
 Only the engine writes to `notify`: an agent's send to it is refused, and a `to: notify` routing
 line or `notify: notify` timer is ignored with a warning; `escalate_to: notify` is the engine's own.

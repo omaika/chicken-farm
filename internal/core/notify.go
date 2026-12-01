@@ -31,7 +31,44 @@ const (
 	noticeFailed   = "failed"    // the gate's turn on team mail failed: the mail is stuck
 	noticeGateLost = "gate_lost" // the team has no live member (leave.go)
 	noticeWatch    = "watch"     // a watch rule escalated to notify (watch.go)
+	noticeAudit    = "audit"     // the daemon's audit found a problem in a team (AuditNotice)
 )
+
+// AuditNotice tells the Human one problem the daemon's audit found in team (its id): a notice of
+// kind audit with body, written once per key. The audit runs again and again, so a key already
+// told writes nothing (false). The key is kept as the notice's client_msg_id, so it holds across
+// restarts and goes with the team's messages.
+func (e *Engine) AuditNotice(ctx context.Context, team, key, body string) (bool, error) {
+	var id string
+	err := e.inTx(ctx, func(t *txn) error {
+		var n int
+		if err := t.QueryRowContext(t.ctx, `SELECT COUNT(*) FROM messages WHERE from_id=? AND client_msg_id=?`,
+			AddrEngine, "audit:"+key).Scan(&n); err != nil {
+			return internal(err)
+		}
+		if n > 0 {
+			return nil
+		}
+		gate, ok, err := t.teamGate(team)
+		if err != nil {
+			return err
+		}
+		id = newID(t.now)
+		if _, err := t.insertMessage(id, "audit:"+key, team, AddrEngine, AddrNotify, noticeAudit, "", "", "", body); err != nil {
+			return err
+		}
+		ev := evt{typ: "notice", team: team, ref: id, payload: map[string]any{"kind": noticeAudit, "to": AddrNotify}}
+		if ok {
+			ev.participant, ev.run = gate.id, gate.run
+		}
+		return t.event(ev)
+	})
+	if err != nil || id == "" {
+		return false, err
+	}
+	e.notifyHookAfterCommit(id)
+	return true, nil
+}
 
 // NotifyMail is what the notify sink hook receives (one JSON line on stdin). Kind is one of the
 // notice kinds above; Gate is the gate's name and Dir the team's root (a solo: its cwd). A gate_lost
