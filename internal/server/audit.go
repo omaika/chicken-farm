@@ -13,9 +13,10 @@ import (
 // The daemon audits the open teams (internal/audit: what the farm recorded, no model) now and then,
 // and tells the Human each problem it finds once, as a notice of kind audit: in top, ps and the
 // notify hooks. Info findings stay for `piggery audit`.
+// How often is audit.every in config.yaml (off: never; `piggery audit` still runs by hand).
 const (
 	auditFirst = 2 * time.Minute // after start: the sessions have reconnected
-	auditEvery = 30 * time.Minute
+	auditMin   = time.Minute     // the shortest audit.every: a run reads every open team's mail and logs
 )
 
 // auditNotices runs the audit on eng's open teams and writes a notice for each problem not told
@@ -55,10 +56,14 @@ func auditNotices(ctx context.Context, eng *core.Engine, dir string, now time.Ti
 	return n, nil
 }
 
-// autoAudit runs auditNotices auditFirst after start and every auditEvery until ctx ends; a
+// autoAudit runs auditNotices auditFirst after start and every audit.every until ctx ends; a
 // failure is logged and tried again next time.
 func (s *server) autoAudit(ctx context.Context) {
 	defer s.wg.Done()
+	every := s.settings.AuditEvery
+	if every == 0 {
+		return
+	}
 	wait := auditFirst
 	for {
 		select {
@@ -66,7 +71,7 @@ func (s *server) autoAudit(ctx context.Context) {
 			return
 		case <-time.After(wait):
 		}
-		wait = auditEvery
+		wait = every
 		n, err := auditNotices(ctx, s.eng, s.dir, time.Now())
 		switch {
 		case err != nil:

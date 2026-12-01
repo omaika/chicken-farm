@@ -122,6 +122,7 @@ func TestBadConfigStopsTheDaemon(t *testing.T) {
 	for conf, want := range map[string]string{
 		"gc: {closed_after: 2 weeks}\n": "gc.closed_after",
 		"gc: {keep: 30d}\n":             "keep",
+		"audit: {every: 10s}\n":         "audit.every",
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(ConfigPath(dir), []byte(conf), 0o600); err != nil {
@@ -222,7 +223,7 @@ func TestEnsureConfigKeepsTheUsers(t *testing.T) {
 	if err != nil || set.GCClosedAfter != 7*24*time.Hour || set.GCArchiveKeep != defaultSettings().GCArchiveKeep {
 		t.Fatalf("after adding %v: %+v, %v\n%s", added, set, err, b)
 	}
-	if !slices.Equal(added, []string{"harness", "gc.archive_keep", "display.columns", "spawn.allowed_roots", "spawn.refused_commands", "update.check", "prompts"}) || !strings.Contains(string(b), "    archive_keep: 30d") {
+	if !slices.Equal(added, []string{"harness", "gc.archive_keep", "audit.every", "display.columns", "spawn.allowed_roots", "spawn.refused_commands", "update.check", "prompts"}) || !strings.Contains(string(b), "    archive_keep: 30d") {
 		t.Fatalf("added %v:\n%s", added, b)
 	}
 	if again, _, _ := EnsureConfig(dir); again != nil {

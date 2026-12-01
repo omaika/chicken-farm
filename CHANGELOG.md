@@ -15,6 +15,7 @@ omp 11, dsh 12, opencode 8, paseo 4 and claude 2. Then restart open pi, omp, dsh
 - New (this fork): the daemon runs the same checks on the open teams every 30 minutes (first two
   minutes after it starts) and tells you each problem once, as a notice of kind `audit` in `top`,
   `ps` and your notify hooks; a problem still there is not told again, also after a restart.
+  `audit.every` in `config.yaml` sets how often (`2h`), or `off` to audit only by hand.
 - Fix (Claude, Codex): a session that founds, reopens or closes a team mid-session now gets its
   new role card (its role's instructions and skills) with the answer. The MCP server identified
   again for its tools, which counted the card as shown, so no hook gave it: a Supervisor that

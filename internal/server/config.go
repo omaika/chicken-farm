@@ -26,6 +26,7 @@ func ConfigPath(dir string) string { return filepath.Join(dir, "config.yaml") }
 type Settings struct {
 	GCClosedAfter time.Duration // automatic gc of teams closed longer than this
 	GCArchiveKeep time.Duration // gc archives are deleted after this
+	AuditEvery    time.Duration // how often the daemon audits the open teams (auditNotices)
 	Harness       string        // workers of no role or session harness; default pi
 	UpdateCheck   bool          // the daily check for a newer release (a release build only)
 	// Columns are the columns top and ps show after the name, in order, as written (the CLI
@@ -52,7 +53,7 @@ const gcEvery = 24 * time.Hour
 
 // defaultSettings are the settings with no config file, and the values setup writes.
 func defaultSettings() Settings {
-	return Settings{GCClosedAfter: 14 * 24 * time.Hour, GCArchiveKeep: 30 * 24 * time.Hour, Harness: local.Harness, UpdateCheck: true,
+	return Settings{GCClosedAfter: 14 * 24 * time.Hour, GCArchiveKeep: 30 * 24 * time.Hour, AuditEvery: 30 * time.Minute, Harness: local.Harness, UpdateCheck: true,
 		Columns: slices.Clone(DisplayColumns), AllowedRoots: []string{}, RefusedCommands: []string{"paseo"}, Prompts: []PromptEntry{}}
 }
 
@@ -63,6 +64,9 @@ type configFile struct {
 		ClosedAfter *string `yaml:"closed_after"`
 		ArchiveKeep *string `yaml:"archive_keep"`
 	} `yaml:"gc"`
+	Audit struct {
+		Every *string `yaml:"every"`
+	} `yaml:"audit"`
 	Display struct {
 		Columns *[]string `yaml:"columns"`
 	} `yaml:"display"`
@@ -112,6 +116,13 @@ func LoadSettings(dir string) (Settings, error) {
 			return set, fmt.Errorf("%s: %s: %q: want a duration like 14d or 36h, or off", ConfigPath(dir), f.key, *f.val)
 		}
 		*f.dst = d
+	}
+	if v := raw.Audit.Every; v != nil {
+		d, err := parseRetention(*v)
+		if err != nil || (d != 0 && d < auditMin) {
+			return set, fmt.Errorf("%s: audit.every: %q: want a duration of at least %s like 30m or 2h, or off", ConfigPath(dir), *v, formatRetention(auditMin))
+		}
+		set.AuditEvery = d
 	}
 	if roots := raw.Spawn.AllowedRoots; roots != nil {
 		for _, r := range *roots {
@@ -164,6 +175,7 @@ func configKeys() []configKey {
 		{"harness", d.Harness, "harness of a worker whose role and spawner name none: " + strings.Join(local.Harnesses(), ", ")},
 		{"gc.closed_after", formatRetention(d.GCClosedAfter), "gc a team closed longer than this, with its run logs (14d, 36h, or off)"},
 		{"gc.archive_keep", formatRetention(d.GCArchiveKeep), "delete gc archives older than this (30d, or off)"},
+		{"audit.every", formatRetention(d.AuditEvery), "how often the daemon audits the open teams and tells each new problem as a notice (30m, 2h, or off: only `piggery audit` by hand)"},
 		{"display.columns", "[" + strings.Join(d.Columns, ", ") + "]",
 			"columns top and ps show, in order; remove one to hide it (name is always shown); read on every run, no restart"},
 		{"spawn.allowed_roots", "[" + strings.Join(d.AllowedRoots, ", ") + "]",
@@ -306,6 +318,9 @@ func ConfigStatus(dir string) string {
 	if set.GCArchiveKeep != d.GCArchiveKeep {
 		diff = append(diff, "gc.archive_keep "+formatRetention(set.GCArchiveKeep))
 	}
+	if set.AuditEvery != d.AuditEvery {
+		diff = append(diff, "audit.every "+formatRetention(set.AuditEvery))
+	}
 	if set.UpdateCheck != d.UpdateCheck {
 		diff = append(diff, "update.check false")
 	}
@@ -332,7 +347,14 @@ func formatRetention(d time.Duration) string {
 	case d%(24*time.Hour) == 0:
 		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 	}
-	return d.String()
+	s := d.String() // 36h0m0s, 30m0s: written without the zero units
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }
 
 // parseRetention is `off` (0), `<n>d`, or a positive Go duration (`36h`).

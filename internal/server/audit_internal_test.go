@@ -58,3 +58,17 @@ func TestAuditNoticesTellAProblemOnce(t *testing.T) {
 		t.Fatalf("notices %+v, %v; want the one audit notice", notices, err)
 	}
 }
+
+// audit.every: off is the Human's choice to audit only by hand: the daemon's audit loop ends at
+// once instead of waiting to run.
+func TestAuditOffNeverRuns(t *testing.T) {
+	s := &server{settings: Settings{AuditEvery: 0}}
+	s.wg.Add(1)
+	done := make(chan struct{})
+	go func() { s.autoAudit(context.Background()); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("audit loop still waiting to run with audit.every off")
+	}
+}

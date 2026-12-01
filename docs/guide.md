@@ -307,6 +307,9 @@ Remove a column to hide it; the name is always shown.
 **How long history stays.** `gc.closed_after: 30d` (or `36h`; `off` keeps closed teams forever) and
 `gc.archive_keep: off`.
 
+**Audit only by hand.** `audit: {every: off}` stops the daemon's periodic audit and its `audit`
+notices; `piggery audit` still runs when you ask. A slower pace: `every: 2h`.
+
 ## Troubleshooting
 
 - **The daemon does not start, or a command says it cannot connect.** Read the end of
