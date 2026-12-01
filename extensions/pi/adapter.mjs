@@ -146,10 +146,11 @@ export class Turns {
 	 * beforeSettle ends it, with outcome "completed" | "aborted" | "error"; mail the turn had not
 	 * seen blocks that end (the text is shown, a run with it follows and it is the same turn, so
 	 * nothing settles); else the run settles. pi does not call this. Steered mail no model turn
-	 * read ends the turn interrupted (the ack waits for a turn that shows it).
+	 * read ends a completed run interrupted (the ack waits for a turn that shows it); a failed
+	 * run stays failed with its text, so the lead hears of it.
 	 */
 	async endRun(outcome, error = "") {
-		await this.beforeSettle(this.io.reads && this.unread ? "aborted" : outcome, true, error);
+		await this.beforeSettle(this.io.reads && this.unread && outcome === "completed" ? "aborted" : outcome, true, error);
 		if (this.key) return;
 		this.settled();
 	}

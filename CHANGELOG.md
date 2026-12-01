@@ -3,14 +3,16 @@
 ## Unreleased
 
 Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a
-backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 11,
-omp 11, dsh 12, opencode 8, paseo 4 and claude 2. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
+backup in `~/.piggery/backups/`), then `piggery setup --outdated`: the integrations are now pi 12,
+omp 12, dsh 13, opencode 9, paseo 4 and claude 2. Then restart open pi, omp, dsh, opencode and Claude Code sessions (or
 `/reload` pi): their extension, or for Claude their piggery MCP server, is the old one until then.
 
 - Fix (Codex): a mail that came while a Codex worker was still busy after its Stop hook now wakes
   it also when that turn then fails, and when Codex refuses the turn/start that was in flight; the
   worker stayed idle with the mail unread. A failed turn the daemon still counts does not wake
   itself, as before.
+- Fix (omp): a run that fails with steered mail no model turn read ends failed with the harness's
+  error text, so its lead is told; it ended interrupted and nobody heard of the failure.
 - New (this fork): `piggery audit [--team T]` checks the open teams for known ways a team goes
   wrong, from what the farm recorded, with the evidence: a session that never got its role card, a
   member gone with its task lost (or never delivered), an ask left hanging, a role's skill that is

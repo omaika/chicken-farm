@@ -172,3 +172,18 @@ test("pi's own error text (capture pi-0.87.1-retry-compaction, retry_ok) goes as
 	await turns.endRun("error", "Model not found: example/no-such-model-xyz");
 	assert.equal(calls.findLast((c) => c.event === "turn_end").error, "Model not found: example/no-such-model-xyz");
 });
+
+test("omp: a run that ends for good with steered mail unread ends interrupted if it stopped, failed with its text if it failed", async () => {
+	const { turns, calls } = setup((a) => (a.event === "tool_boundary" ? { text: "#7" } : {}));
+	turns.io.reads = true;
+	turns.agentStart();
+	turns.toolBoundary(); // #7 is steered; no model turn reads it
+	await turns.drain();
+	await turns.endRun("completed");
+	assert.deepEqual(calls.at(-2), { event: "turn_end", prompt_id: "k1", outcome: "interrupted" });
+	turns.agentStart();
+	turns.toolBoundary();
+	await turns.drain();
+	await turns.endRun("error", "429 rate limited");
+	assert.deepEqual(calls.at(-2), { event: "turn_end", prompt_id: "k2", outcome: "failed", error: "429 rate limited" });
+});
