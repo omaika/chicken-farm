@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -327,5 +328,70 @@ func TestCodexWakeBetweenStopHookAndTurnCompleted(t *testing.T) {
 	}
 	if !rewake {
 		t.Fatal("a wake between the Stop hook and turn/completed was dropped")
+	}
+}
+
+// A wake taken while Codex is busy is reported again once the daemon's turn is over, however the
+// Codex turn ends: after the Stop hook let the turn end and the turn then fails (w1 to the Stop
+// hook, then w2's failed turn/completed), and when turn/start is refused. A failed turn the
+// daemon still counts (no Stop hook ran, w2) does not wake itself.
+func TestCodexWakeWhileBusyOutlivesAFailedTurn(t *testing.T) {
+	read := func(name string) [][]byte {
+		b, err := os.ReadFile(filepath.Join(codexFixtures, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bytes.Split(bytes.TrimSpace(b), []byte("\n"))
+	}
+	w1, w2 := read("w1-exec-hookprompt-interrupt.jsonl"), read("w2-bad-model.jsonl")
+	failedEnd := w2[35] // turn/completed, status failed
+	newCodec := func(w *worker) *codexCodec {
+		return &codexCodec{state: map[*worker]*codexRun{w: {thread: "t", commands: map[string]string{}}}}
+	}
+	replay := func(c *codexCodec, w *worker, lines [][]byte) (rewake bool) {
+		for _, line := range lines {
+			rewake = c.record(w, line).rewake || rewake
+		}
+		return rewake
+	}
+
+	w := &worker{}
+	c := newCodec(w)
+	replay(c, w, w1[:47]) // up to the Stop hook that ended the turn in the daemon
+	if err := c.wake(w); err != nil {
+		t.Fatal(err)
+	}
+	if !replay(c, w, [][]byte{failedEnd}) {
+		t.Fatal("a wake after the Stop hook was dropped when the turn then failed")
+	}
+
+	w = &worker{}
+	c = newCodec(w)
+	replay(c, w, w2[:31]) // the second turn has started; no Stop hook runs in it
+	if err := c.wake(w); err != nil {
+		t.Fatal(err)
+	}
+	if replay(c, w, w2[31:36]) {
+		t.Fatal("a failed turn the daemon counted woke itself")
+	}
+
+	r, wr, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer wr.Close()
+	go io.Copy(io.Discard, r)
+	w = &worker{stdin: wr}
+	c = newCodec(w)
+	if err := c.wake(w); err != nil { // sends turn/start
+		t.Fatal(err)
+	}
+	if err := c.wake(w); err != nil { // busy: taken for later
+		t.Fatal(err)
+	}
+	refused := fmt.Sprintf(`{"id": %q, "error": {"code": -32600, "message": "no such model"}}`, c.run(w).startID)
+	if !replay(c, w, [][]byte{[]byte(refused)}) {
+		t.Fatal("a wake taken while turn/start was pending was dropped when turn/start was refused")
 	}
 }

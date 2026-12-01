@@ -79,6 +79,7 @@ type codexRun struct {
 	turn      string // the running turn's id ("" none known)
 	busy      bool   // a turn/start was sent and its turn has not completed
 	wakeLater bool   // a wake came while busy: the daemon checks again when the turn completes (#26)
+	stopped   bool   // the Stop hook let the running turn end: the daemon's turn is already over
 	startID   string // the request id of the last turn/start, whose error ends busy
 	model     string // for the next turn/start ("" Codex's)
 	effort    string
@@ -366,7 +367,9 @@ func (c *codexCodec) record(w *worker, line []byte) record {
 		if run != nil && m.Error != nil {
 			run.mu.Lock()
 			if id == run.startID {
+				// No turn started, so no turn/completed comes to report a wake taken meanwhile.
 				run.busy = false
+				r.rewake, run.wakeLater = run.wakeLater, false
 			}
 			run.mu.Unlock()
 			r.std = append(r.std, stdError("codex refused a turn: "+m.Error.Message))
@@ -377,10 +380,12 @@ func (c *codexCodec) record(w *worker, line []byte) record {
 	default:
 		r.std, r.failed, r.failedErr = codexStandard(run, m)
 		if m.Method == "turn/completed" && run != nil {
-			// A failed turn is closed by the driver, and that end wakes again for pending mail.
+			// A failed turn the daemon still counts is closed by the driver and does not wake itself
+			// (core: no self-wake); one whose Stop hook had already ended it in the daemon failed
+			// after that turn, so a wake taken since is new mail and is checked again.
 			run.mu.Lock()
-			r.rewake = run.wakeLater && !run.busy && r.failed == ""
-			run.wakeLater = false
+			r.rewake = run.wakeLater && !run.busy && (r.failed == "" || run.stopped)
+			run.wakeLater, run.stopped = false, false
 			run.mu.Unlock()
 		}
 	}
@@ -399,7 +404,11 @@ func codexStandard(run *codexRun, m codexMsg) ([][]byte, string, string) {
 				Message string `json:"message"`
 			} `json:"error"`
 		} `json:"turn"`
-		Item       codexItem `json:"item"`
+		Item codexItem `json:"item"`
+		Run  struct {
+			EventName string `json:"eventName"`
+			Status    string `json:"status"`
+		} `json:"run"`
 		TokenUsage struct {
 			Last struct {
 				Total      int `json:"totalTokens"`
@@ -420,7 +429,14 @@ func codexStandard(run *codexRun, m codexMsg) ([][]byte, string, string) {
 	case "turn/started":
 		if run != nil {
 			run.mu.Lock()
-			run.turn, run.busy = p.Turn.ID, true
+			run.turn, run.busy, run.stopped = p.Turn.ID, true, false
+			run.mu.Unlock()
+		}
+	case "hook/completed":
+		// A Stop hook that does not block has ended the turn in the daemon (it gave no mail).
+		if run != nil && p.Run.EventName == "stop" && p.Run.Status == "completed" {
+			run.mu.Lock()
+			run.stopped = true
 			run.mu.Unlock()
 		}
 	case "turn/completed":
