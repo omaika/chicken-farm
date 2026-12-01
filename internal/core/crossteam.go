@@ -35,6 +35,9 @@ func (t *txn) relatedTeams(teamID string) ([]teamRef, error) {
 // send tool, sessions (not headless) first, then the one that joined earliest; a headless worker
 // only when no such session is left. ok is false when there is none: the team has no gate (mail and
 // workers of leavers wait, leave.go). This is the one place that picks it.
+// teams.gate_id (upstream's stored gate) stays NULL on purpose: the gate here is computed, and a
+// stored value would go stale as members come and go; upstream's start-up backfill stores the gate
+// of every team whose gate_id is NULL, so the column is right once that is ported.
 func (t *txn) teamGate(teamID string) (gate participant, ok bool, err error) {
 	m, err := t.teamManifest(teamID)
 	if err != nil {

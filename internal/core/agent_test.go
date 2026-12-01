@@ -815,6 +815,11 @@ func TestAdminSetModel(t *testing.T) {
 	if s := f.rt.starts[3]; s.Model != "HP/b" || s.Thinking != "high" {
 		t.Fatalf("resume ran %q/%q; want HP/b kept and high", s.Model, s.Thinking)
 	}
+	// Upstream's schema records both as set by hand (its reload keeps them).
+	var model, thinking bool
+	if err := f.db.QueryRow(`SELECT model_by_hand, thinking_by_hand FROM participants WHERE id=?`, id).Scan(&model, &thinking); err != nil || !model || !thinking {
+		t.Fatalf("model_by_hand=%v thinking_by_hand=%v (%v); want both set", model, thinking, err)
+	}
 }
 
 // The model list is the driver's, passed through; it is refused for a session, for a worker whose
