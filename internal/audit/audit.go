@@ -299,7 +299,8 @@ func skillUses(files, names []string) map[string]int {
 			if bytes.Contains(line, []byte("skill")) {
 				for _, call := range toolCalls(line) {
 					for _, n := range names {
-						if strings.Contains(call, "/skills/"+n+"/") || strings.Contains(call, `\skills\`+n+`\`) ||
+						// call holds the input as JSON: a Windows path's backslashes are escaped there.
+						if strings.Contains(call, "/skills/"+n+"/") || strings.Contains(call, `\\skills\\`+n+`\\`) ||
 							strings.HasPrefix(call, "Skill ") && strings.Contains(call, `"`+n+`"`) {
 							out[n]++
 						}

@@ -69,16 +69,17 @@ func TestAuditCardMissing(t *testing.T) {
 // problem; one nobody of the role read is told as info.
 func TestAuditSkills(t *testing.T) {
 	dir := t.TempDir()
-	for _, n := range []string{"read", "unread", "native"} {
+	for _, n := range []string{"read", "unread", "native", "win"} {
 		writeSkill(t, filepath.Join(dir, "skills"), n, "x")
 	}
 	skill := func(n string) string { return filepath.Join(dir, "skills", n, "SKILL.md") }
 	writeLines(t, local.LogPath(dir, "l1", "r1"),
 		map[string]any{"type": "system", "text": "Skills of your role:\n- read (" + skill("read") + ")\n- unread (" + skill("unread") + ")"},
 		map[string]any{"type": "tool_execution_start", "toolName": "bash", "args": map[string]any{"command": "cat " + skill("read")}},
+		map[string]any{"type": "tool_execution_start", "toolName": "bash", "args": map[string]any{"command": `type C:\Users\u\.piggery\skills\win\SKILL.md`}},
 		map[string]any{"type": "message", "message": map[string]any{"content": []any{
 			map[string]any{"type": "tool_use", "name": "Skill", "input": map[string]any{"skill": "native"}}}}})
-	skills := []string{"read", "unread", "native", "gone-skill"}
+	skills := []string{"read", "unread", "native", "win", "gone-skill"}
 	team := core.TeamState{Name: "api", Members: []core.MemberState{
 		{ID: "l1", Name: "l1", Role: "lead", State: "idle", Headless: true, RunID: "r1", Skills: &skills}}}
 	fs := Run(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}})
@@ -87,8 +88,8 @@ func TestAuditSkills(t *testing.T) {
 		got[f.Kind+" "+f.Skill] = f.Level
 	}
 	if got["skill_unread unread"] != LevelInfo || got["skill_missing gone-skill"] != LevelProblem ||
-		got["skill_unread read"] != "" || got["skill_unread native"] != "" {
-		t.Fatalf("findings %v; want unread as info, gone-skill missing, read and native used", got)
+		got["skill_unread read"] != "" || got["skill_unread native"] != "" || got["skill_unread win"] != "" {
+		t.Fatalf("findings %v; want unread as info, gone-skill missing, read, native and win (a Windows path) used", got)
 	}
 	// The daemon's audit runs often: it finds the problem without counting reads.
 	ps := Problems(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}})
