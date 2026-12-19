@@ -158,7 +158,7 @@ type worker struct {
 
 // Builtin is every built-in runtime driver over dir, one per harness.
 func Builtin(dir string, opts Options) []*Driver {
-	return []*Driver{New(dir, opts), NewClaude(dir, "", opts), NewCodex(dir, "", opts), NewOmp(dir, opts), NewDsh(dir, opts), NewOpencode(dir, opts)}
+	return []*Driver{New(dir, opts), NewClaude(dir, "", opts), NewCodex(dir, "", opts), NewOmp(dir, opts), NewDsh(dir, opts), NewOpencode(dir, opts), NewAgy(dir, "", opts)}
 }
 
 // Harnesses names the harness of each built-in driver, in Builtin's order.

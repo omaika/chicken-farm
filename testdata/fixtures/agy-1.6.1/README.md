@@ -1,4 +1,4 @@
-# Antigravity CLI 1.6.1 captures (interactive sessions)
+# Antigravity CLI 1.6.1 captures (sessions and workers)
 
 Real runs of `agy` 1.6.1 (darwin-arm64) with the model `gemini-helium-low`, in a throwaway git
 workspace whose `.agents/plugins/<name>/` held a capture plugin: every hook logged its stdin and its
@@ -49,10 +49,57 @@ What they show:
 - A subagent's hooks run in the same process with a `conversationId` of its own and the parent's as
   `rootConversationId`, interleaved with the parent's (`hooks-subagent.jsonl`).
 
+## Workers: `agy acp`
+
+`acp-*.jsonl` are runs of `agy acp` (the Agent Client Protocol, JSON-RPC 2.0 over stdio) driven by a
+script in the same kind of workspace. A line is `{"dir", "t", "msg"}`: `dir` `out` what the script
+wrote, `in` what agy wrote, `err` agy's stderr; `t` seconds from the start. Only these differ from the
+raw capture: the home directory is `/Users/u` (and the user name `u`), the workspace is under
+`/tmp/w`, and the account's plan (`_meta.antigravity.tier`) is dropped. `acp-hooks.jsonl` is what
+the capture plugin's hooks logged during one of these runs (`{"hook", "parent", "in"}`).
+
+- `initialize` offers `_meta.antigravity.systemPrompt.append`: `session/new` with
+  `_meta: {"antigravity": {"systemPrompt": {"append": …}}}` adds to agy's system prompt
+  (`acp-queue-cancel.jsonl`: the model answers with the codename it was given there). It holds
+  across `session/resume` in a new process, and a resume's own `append` replaces it
+  (`acp-resume.jsonl`).
+- `session/new` lists the models (`gemini-helium-low`, …); `session/set_model` takes one of them and
+  refuses another (`Unknown model ID`, `acp-model.jsonl`); an id names a thinking level too.
+  `session/set_config_option` `thought_level` refuses a level the model does not offer
+  (`acp-background.jsonl`).
+- A `session/prompt` answers with its `stopReason` when its turn ends. A prompt sent while a turn runs
+  joins that turn: agy answers the earlier prompt `end_turn` that moment, while its tool still runs,
+  and the turn goes on (`acp-queue-cancel.jsonl`, ids 6 and 7). `session/cancel` ends the turn: its
+  tool `failed`, its prompt `cancelled`, and the process takes the next prompt.
+- A turn waits for the background commands it started: their end is in the same turn, before the
+  prompt's answer (`acp-background.jsonl`).
+- Each model call ends with a `usage_update` whose `_meta.antigravity.turnUsage` sums the turn so far
+  and whose `used` is the context then; one before the first call has no `turnUsage`.
+- With `--dangerously-skip-permissions` no tool asks; without it every tool, an MCP one too, sends a
+  `session/request_permission` with an allow and a reject option (`acp-queue-cancel.jsonl`).
+- An MCP server given in `session/new` is agy's child with agy's environment plus its `env`
+  (`acp-mcp.jsonl`: `mcp_piggery_ping`). The first turn has its tools, even when it is slow to list
+  them; a server of agy's config files (global or `.agents/mcp_config.json`) starts with the first
+  prompt too, but that turn does not wait for it (`acp-mcp-config-late.jsonl`: no tool). Two servers
+  of one name get their tools renamed `mcp_<name>_<hash>_<tool>` (`acp-mcp-clash.jsonl`); a session
+  server named `piggery_worker` next to a config server `piggery` keeps `mcp_piggery_worker_ping`
+  (`acp-mcp-worker.jsonl`).
+- The hooks of agy's plugins run in `agy acp` as in a session (`acp-hooks.jsonl`).
+- `agy acp` exits soon after its stdin closes (about 1.4 s). `--include-default-customizations=false`
+  still loads the config's MCP servers and plugins.
+
+`agy -p --input-format stream-json` was tried first and left: it runs one turn per stdin message
+(`{"event":"user","message":{"role":"user","content":…}}`), a message sent during a turn waits for
+the next one, SIGINT ends the process (`result` `interrupted`), and `/model` there ends it with exit 2.
+
 | file | read by |
 |---|---|
 | `hooks-session.jsonl` | `internal/cli/hook_agy_test.go`: the session over turns, Esc and `/clear` |
 | `hooks-subagent.jsonl` | `internal/cli/hook_agy_test.go`: a subagent's hooks are not the session's |
 | `hooks-wake.jsonl` | `internal/cli/hook_agy_test.go`: a woken session's turn starts with `PreInvocation` 0 |
 | `transcript.jsonl`, `transcript-esc.jsonl` | `internal/cli/transcript_session_test.go`: context, turns and tail of a session (`transcript-esc.jsonl` has a reply cancelled by Esc) |
+| `acp-queue-cancel.jsonl`, `acp-background.jsonl` | `internal/driver/local/agy_test.go`: batch ends and standard records of a worker |
+| `acp-model.jsonl`, `acp-queue-cancel.jsonl` | `internal/driver/local/agy_test.go`: the fake `agy acp` answers with them |
+| `acp-hooks.jsonl` | `internal/cli/hook_agy_test.go`: piggery's hooks do nothing in a worker |
+| the other `acp-*.jsonl` | the record behind the agy codec's session server (`internal/driver/local/agy.go`) |
 | the others | the record behind `agyHookOutput`, `agyHarness` and `piggery mcp`'s `endOnExit` |

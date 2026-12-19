@@ -337,6 +337,9 @@ func (e *env) runHook(harness, hook string, stdin io.Reader, stderr io.Writer) {
 	if session && os.Getenv("PIGGERY_DISABLED") == "1" {
 		return // started from inside a piggery session's tool (pi sets this): not a member
 	}
+	if !session && h.workerMailByDriver {
+		return // a worker whose driver gives it its mail: a turn the hook opened would give it twice
+	}
 	if hook == "PreToolUse" {
 		// piggery's own tools need no permission prompt (the plugin's matcher is mcp__piggery__.*).
 		if strings.HasPrefix(in.ToolName, mcpPrefix) {

@@ -25,7 +25,7 @@ shows one. Install and first steps are in the [README](../README.md).
 
 **When**: work that splits into tasks, or needs a second opinion.
 
-1. Add piggery once per harness: `piggery setup pi` (or `claude`, `codex`, `omp`, `dsh`, `opencode`), then
+1. Add piggery once per harness: `piggery setup pi` (or `claude`, `codex`, `omp`, `dsh`, `opencode`, `agy`), then
    restart sessions that were open. `piggery setup` alone shows where each harness stands.
 2. Open the harness in your project and ask: *"found a lead-peer team to fix the failing
    tests"*. The session picks the template (`agent action=templates` lists them), founds the team
@@ -186,7 +186,7 @@ team up, with the reason.
 
 ```yaml
 # config.yaml
-harness: claude        # pi, claude, codex, omp, dsh or opencode
+harness: claude        # pi, claude, codex, omp, dsh, opencode or agy
 ```
 
 **Model and thinking for a harness's workers, or for one role.** A worker runs the first of: the

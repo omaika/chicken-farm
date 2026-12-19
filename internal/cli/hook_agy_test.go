@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sting8k/piggery/internal/core"
+	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/proto"
 	"github.com/sting8k/piggery/internal/store"
 )
@@ -199,6 +200,41 @@ func TestAgySubagentHooksAreNotTheSession(t *testing.T) {
 	}
 }
 
+// agy runs the hooks of the Human's plugins in `agy acp` too (capture acp-hooks.jsonl), so piggery's
+// run in an agy worker. Its driver gives it its mail: the hooks there tell the daemon nothing and
+// give nothing, or a turn they opened would give the mail a second time.
+func TestAgyWorkerHooksDoNothing(t *testing.T) {
+	dir, err := os.MkdirTemp("", "pghook")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	d := startFakeDaemon(t, dir, func(string, json.RawMessage) any {
+		return core.HarnessEventResult{Text: "[piggery] 1 new message", Block: true}
+	})
+	t.Setenv("PIGGERY_ID", "P")
+	t.Setenv("PIGGERY_TOKEN", "T")
+	var out strings.Builder
+	e := &env{dir: dir, stdout: &out}
+	f, err := os.ReadFile("../../testdata/fixtures/agy-1.6.1/acp-hooks.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hooks []string
+	for _, l := range strings.Split(strings.TrimSpace(string(f)), "\n") {
+		var r struct {
+			Hook string          `json:"hook"`
+			In   json.RawMessage `json:"in"`
+		}
+		json.Unmarshal([]byte(l), &r)
+		hooks = append(hooks, r.Hook)
+		e.runHook("agy", r.Hook, strings.NewReader(string(r.In)), io.Discard)
+	}
+	if !slices.Equal(hooks, []string{"SessionStart", "PreInvocation", "PreInvocation", "Stop"}) || len(d.calls) != 0 || out.Len() != 0 {
+		t.Fatalf("hooks %v: %d daemon calls, output %q; want none", hooks, len(d.calls), out.String())
+	}
+}
+
 // piggery mcp under agy: it leaves the card and the turns to the hooks, and when agy closes its
 // stdin it reports the session's end (agy has no hook for it; it kills its MCP servers right after,
 // capture mcp-exit.jsonl).
@@ -258,6 +294,64 @@ func TestMCPAgyReportsEnd(t *testing.T) {
 	}
 	if !ended {
 		t.Fatalf("no session end reported: %+v", calls())
+	}
+}
+
+// In an agy worker, the "piggery" server of agy's global config (`piggery setup agy`, for sessions)
+// starts too, late (capture acp-mcp-config-late.jsonl), next to the one the driver gave the worker:
+// it lists no tools and never identifies. The driver's names its tools as the driver says (the
+// prefix of its server's name) and tells the daemon that prefix.
+func TestMCPAgyWorkerServers(t *testing.T) {
+	dir, err := os.MkdirTemp("", "pgmcpw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	d := startFakeDaemon(t, dir, func(verb string, _ json.RawMessage) any {
+		if verb == proto.VerbIdentify {
+			return core.IdentifyResult{ParticipantID: "P", RunID: "R", Tools: []string{"send"}}
+		}
+		return map[string]any{}
+	})
+	old := sessionHost
+	sessionHost = func(...string) string { return "agy:9:1" }
+	t.Cleanup(func() { sessionHost = old })
+	t.Setenv("PIGGERY_ID", "P")
+	t.Setenv("PIGGERY_TOKEN", "T")
+	t.Setenv("PIGGERY_RUN_ID", "R")
+	stdin := os.Stdin
+	t.Cleanup(func() { os.Stdin = stdin })
+	list := func() string { // the server's answer to tools/list, after initialize
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdin = r
+		var out strings.Builder
+		w.WriteString(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n" +
+			`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}` + "\n")
+		w.Close()
+		if err := (&env{dir: dir, stdout: &out}).mcp(nil); err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		return lines[len(lines)-1]
+	}
+
+	t.Setenv(local.ToolPrefixEnv, "")
+	if got := list(); !strings.Contains(got, `"tools":[]`) || len(d.calls) != 0 {
+		t.Fatalf("agy's own server in a worker: tools/list %s, %d daemon calls; want no tools, no identify", got, len(d.calls))
+	}
+
+	t.Setenv(local.ToolPrefixEnv, local.AgyToolPrefix)
+	if got := list(); !strings.Contains(got, `"name":"send"`) || !strings.Contains(got, "mcp_piggery_worker_") ||
+		!strings.Contains(got, `"antigravity/alwaysLoad":true`) {
+		t.Fatalf("the driver's server: tools/list %s", got)
+	}
+	var a core.IdentifyArgs
+	json.Unmarshal(d.calls[0].Args, &a)
+	if d.calls[0].Verb != proto.VerbIdentify || a.ToolPrefix != local.AgyToolPrefix || a.TurnsByHooks || a.RunID != "R" {
+		t.Fatalf("identify %s %+v", d.calls[0].Verb, a)
 	}
 }
 

@@ -7,7 +7,13 @@
   session you open gets its role card and mail as system messages at the start of a turn, after
   tool calls and before it stops, and its mail is acked at the end of the turn that got it. A
   session that waits for you is woken for new mail through agy's local API (an agent message, as
-  agy's subagents reach their parent). agy sessions only: piggery starts no agy workers.
+  agy's subagents reach their parent).
+- New (this fork): agy workers. piggery runs `agy acp` (the Agent Client Protocol) with the role card
+  added to agy's system prompt; each batch of mail is one prompt, acked when agy ends its turn, and
+  `piggery abort`, `model` (an agy model id such as `gemini-helium-low`) and thinking levels work on
+  a live worker. A worker's piggery tools are `mcp_piggery_worker_*`; what `setup agy` installs for
+  sessions does nothing in a worker. `~/.piggery/harness/agy.json` gains `args`, `env`, `model` and
+  `thinking`.
 - New (this fork): `top`, `ps` and `tail` show an agy session's context, turns and tail from its
   conversation's transcript, and `piggery audit` checks that an agy session got its role card
   (`card_missing`) and counts the skills it read.
