@@ -14,6 +14,7 @@ var integrationVersions = map[string]int{
 	"opencode": 9,
 	"claude":   2,
 	"codex":    1,
+	"agy":      1,
 	"paseo":    4,
 }
 

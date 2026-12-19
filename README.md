@@ -40,6 +40,7 @@ flowchart LR
 | [omp](https://github.com/can1357/oh-my-pi) | yes (extension) | yes (`omp --mode rpc`) | 18.4.2 | `piggery setup omp` |
 | [dsh](https://github.com/deepseek-ai/deepseek-harness) | yes (`dsh web`, plugin) | yes (`dsh --profile sdk`) | 0.2.0-rc.1 | `piggery setup dsh` |
 | [opencode](https://opencode.ai) | yes (plugin) | yes (`opencode serve`) | 1.18.34 | `piggery setup opencode` |
+| [Antigravity CLI](https://antigravity.google) (`agy`) | yes (hooks + MCP) | no | 1.6.1 | `piggery setup agy` |
 
 - Workers run on the harness their role names (`spawn.harness`), else on the harness of the
   session that founded the team.
@@ -49,7 +50,7 @@ flowchart LR
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/omaika/chicken-farm/main/install.sh | sh
-piggery setup pi       # and/or: claude, codex, omp, dsh, opencode
+piggery setup pi       # and/or: claude, codex, omp, dsh, opencode, agy
 ```
 
 On Windows (PowerShell):

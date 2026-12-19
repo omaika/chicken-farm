@@ -38,9 +38,9 @@ func (i integration) detail() string { return i.proto().Detail() }
 // manualIntegrations are the ones the daemon does not bring up by itself (`piggery setup
 // --outdated` does): their files sit in the harness's own config or in an app that has to reload
 // them. The others (pi, omp, dsh, opencode) are brought up by the daemon at its start.
-var manualIntegrations = map[string]bool{"claude": true, "codex": true, "paseo": true}
+var manualIntegrations = map[string]bool{"claude": true, "codex": true, "agy": true, "paseo": true}
 
-// installedIntegrations is every integration of dir (and the Codex home) that is installed, with
+// installedIntegrations is every integration of dir (and the Codex and agy homes) that is installed, with
 // its state, in the order of setupTargets.
 func installedIntegrations(dir string) []integration {
 	var out []integration
@@ -69,6 +69,9 @@ func installedIntegrations(dir string) []integration {
 		case "codex":
 			have, installed, drift := codexIntegration(codexHome())
 			add("codex", have, installed, drift)
+		case "agy":
+			have, installed := agyIntegration(agyHomeDirs())
+			add("agy", have, installed, "")
 		case "paseo":
 			have, installed := paseoIntegration(paseoDir(dir))
 			add("paseo", have, installed, "")

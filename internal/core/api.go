@@ -309,6 +309,10 @@ type IdentifyArgs struct {
 	// Again: this connection already identified as this run (the adapter reads its new role
 	// after found, admit, reopen), not a reconnect: its open turn goes on. Set by the server.
 	Again bool `json:"-"`
+	// TurnsByHooks: the session's hooks report each of its turns, start and end, and the caller
+	// (its MCP server) reports none; identify leaves the run's open turn to them. A harness that
+	// starts its MCP server with the first prompt identifies after that turn opened.
+	TurnsByHooks bool `json:"turns_by_hooks,omitempty"`
 	// Ended is the turn ends the adapter could not send (the daemon was gone), oldest first;
 	// applied before the run's open turns are closed.
 	Ended []EndedTurn `json:"ended,omitempty"`

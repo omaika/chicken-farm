@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sting8k/piggery/internal/core"
 	"github.com/sting8k/piggery/internal/driver/local"
@@ -18,7 +19,8 @@ import (
 	"github.com/sting8k/piggery/internal/proto"
 )
 
-// `piggery hook <harness> <HookEvent>` is the hook half of the Claude Code and Codex adapters:
+// `piggery hook <harness> <HookEvent>` is the hook half of the Claude Code, Codex and Antigravity
+// CLI adapters:
 // the harness runs it for each hook with the event's JSON on
 // stdin; it maps the event to one standard adapter event (verb harness.event, the daemon counts
 // batches and acks) and prints what the harness should do with the answer. It keeps no state and
@@ -29,10 +31,10 @@ import (
 // only logs); a session the Human opened (tier 2, installed by `piggery setup claude|codex`) has
 // none and is its harness process (host, shared with its MCP server): SessionStart places it with
 // join.auto, every other hook authenticates by host. That one is silent on any error: no daemon,
-// no piggery.
+// no piggery. The one state it keeps is the key of a turn whose end names none (keyTurn).
 
-// claudeHookInput is the part of a hook's stdin the adapters read (Claude's fields, and Codex's
-// where they differ: turn_id).
+// claudeHookInput is the part of a hook's stdin the adapters read (Claude's fields, Codex's
+// where they differ: turn_id, and Antigravity's camelCase ones, which normalize copies over).
 type claudeHookInput struct {
 	SessionID      string `json:"session_id"`
 	Cwd            string `json:"cwd"`
@@ -57,6 +59,32 @@ type claudeHookInput struct {
 	Error                string `json:"error"`
 	ErrorDetails         string `json:"error_details"`
 	LastAssistantMessage string `json:"last_assistant_message"`
+	agyHookInput
+}
+
+// agyHookInput is what an Antigravity CLI hook adds (capture agy-1.6.1/hooks-session.jsonl). Its
+// cwd and error have Claude's keys.
+type agyHookInput struct {
+	ConversationID string `json:"conversationId"` // the session id; /clear starts another
+	// RootConversationID is the session's own id, except in a subagent: its hooks run in the same
+	// process with a conversation of their own and the parent's here (capture hooks-subagent.jsonl).
+	RootConversationID string `json:"rootConversationId"`
+	TranscriptAgy      string `json:"transcriptPath"`
+	ModelName          string `json:"modelName"`
+	// PreInvocation runs before every model call: 0 at the start of a turn, then once after each
+	// round of tool calls and after a Stop that kept the turn going.
+	InvocationNum int `json:"invocationNum"`
+	// Stop: NO_TOOL_CALL is a turn that ended normally; continuationActive, a turn a Stop answer
+	// kept going.
+	TerminationReason  string `json:"terminationReason"`
+	ContinuationActive bool   `json:"continuationActive"`
+}
+
+// normalize copies Antigravity's fields into the ones every adapter reads.
+func (in *claudeHookInput) normalize() {
+	in.SessionID = cmp.Or(in.SessionID, in.ConversationID)
+	in.TranscriptPath = cmp.Or(in.TranscriptPath, in.TranscriptAgy)
+	in.Model = cmp.Or(in.Model, in.ModelName)
 }
 
 // claudeErrorText is what a StopFailure says went wrong, for the lead: the error's type, then its
@@ -185,12 +213,114 @@ func codexHookOutput(hook string, r core.HarnessEventResult) any {
 	return nil
 }
 
+// agyHookEvent maps an Antigravity CLI hook to the standard event. Its hooks name no turn: the
+// turn key is made at the turn's start and kept for its Stop (keyTurn). Captured (agy 1.6.1): Esc
+// runs no hook, so the turn stays open until the next one starts; a background command that
+// finishes starts a turn of its own (PreInvocation 0 with no prompt); quitting runs no hook
+// (piggery mcp reports the end, endOnExit).
+func agyHookEvent(hook string, in claudeHookInput) (core.HarnessEventArgs, bool) {
+	var a core.HarnessEventArgs
+	// A subagent is not the participant: its turns are not the session's, and mail given there
+	// would reach only the subagent.
+	if in.RootConversationID != "" && in.RootConversationID != in.ConversationID {
+		return a, false
+	}
+	switch hook {
+	case "SessionStart":
+		// It runs at the first prompt of every conversation, the process's first and each one /clear
+		// starts. agy shows the model no MCP server instructions, so every one of them starts without
+		// the role card: source clear has the daemon give it.
+		a.Event, a.HarnessRef, a.Model, a.Source = core.HarnessSessionStart, in.ConversationID, in.ModelName, "clear"
+	case "PreInvocation":
+		if in.InvocationNum == 0 {
+			a.Event = core.HarnessTurnStart
+		} else {
+			a.Event = core.HarnessToolBoundary
+		}
+	case "Stop":
+		a.Event, a.StopHookActive = core.HarnessTurnEnd, in.ContinuationActive
+		switch in.TerminationReason {
+		case "USER_CANCELED":
+			a.Outcome = core.HarnessOutcomeIntr
+		case "ERROR", "MAX_INVOCATIONS", "MAX_FORCED_INVOCATIONS", "MAX_TOKEN_BUDGET_EXCEEDED":
+			a.Outcome, a.Error = core.HarnessOutcomeFailed, in.TerminationReason
+			if e := strings.TrimSpace(in.Error); e != "" {
+				a.Error += ": " + e
+			}
+		default:
+			a.Outcome = core.HarnessOutcomeOK
+		}
+	default:
+		return a, false
+	}
+	return a, true
+}
+
+// agyHookOutput is what agy reads back. It parses every hook's stdout as strict JSON, so an answer
+// with nothing to say is {}. Text goes in as a system message step, before the model call
+// (PreInvocation) or the conversation's first one (SessionStart); at the end of a turn,
+// decision continue keeps it going with the text as a system message.
+func agyHookOutput(hook string, r core.HarnessEventResult) any {
+	switch {
+	case r.Text == "":
+	case hook == "Stop" && r.Block:
+		return map[string]any{"decision": "continue", "reason": r.Text}
+	case hook == "SessionStart" || hook == "PreInvocation":
+		return map[string]any{"injectSteps": []any{map[string]any{"systemMessage": map[string]any{"systemMessage": r.Text}}}}
+	}
+	return map[string]any{}
+}
+
+// keyTurn gives a turn event of h's session its key, for a harness whose hooks name no turn
+// (turnKeys): a turn's start makes a new one and keeps it in a file of the session; its end reads it.
+// A turn that never ended (Esc) leaves its key there until the next start replaces it, so the end
+// names the turn that started last. A key is never reused: a turn rewound and started again is
+// another turn. No file (no session id): the end names no turn and acks nothing.
+func (h harnessProfile) keyTurn(dir, session string, a *core.HarnessEventArgs) {
+	if !h.turnKeys {
+		return
+	}
+	p := turnKeyPath(dir, h.name, session)
+	switch a.Event {
+	case core.HarnessTurnStart:
+		a.PromptID = session + ":" + strconv.FormatInt(time.Now().UnixNano(), 36)
+		if p != "" && os.MkdirAll(filepath.Dir(p), 0o700) == nil {
+			_ = os.WriteFile(p, []byte(a.PromptID), 0o600)
+		}
+	case core.HarnessTurnEnd:
+		if p == "" {
+			return
+		}
+		if b, err := os.ReadFile(p); err == nil {
+			a.PromptID = string(b)
+		}
+	}
+}
+
+// forgetTurn removes the kept key once the turn is over (not when its end was blocked: the turn
+// goes on and ends again).
+func (h harnessProfile) forgetTurn(dir, session string, a core.HarnessEventArgs, r core.HarnessEventResult) {
+	if h.turnKeys && a.Event == core.HarnessTurnEnd && !r.Block {
+		if p := turnKeyPath(dir, h.name, session); p != "" {
+			_ = os.Remove(p)
+		}
+	}
+}
+
+// turnKeyPath is the file of session's turn key ("" for an id that is no plain file name).
+func turnKeyPath(dir, harness, session string) string {
+	if session == "" || session == "." || session == ".." || strings.ContainsAny(session, `/\:`) {
+		return ""
+	}
+	return filepath.Join(dir, "turns", harness, session)
+}
+
 func (e *env) hook(args []string) error {
 	if len(args) != 2 {
-		return fmt.Errorf("%w: hook claude|codex <HookEvent>", errUsage)
+		return fmt.Errorf("%w: hook claude|codex|agy <HookEvent>", errUsage)
 	}
 	if h, ok := harnessNamed(args[0]); !ok || h.hookEvent == nil {
-		return fmt.Errorf("%w: hook claude|codex <HookEvent>", errUsage)
+		return fmt.Errorf("%w: hook claude|codex|agy <HookEvent>", errUsage)
 	}
 	e.runHook(args[0], args[1], os.Stdin, os.Stderr)
 	return nil
@@ -202,6 +332,7 @@ func (e *env) runHook(harness, hook string, stdin io.Reader, stderr io.Writer) {
 	var in claudeHookInput
 	raw, _ := io.ReadAll(stdin)
 	_ = json.Unmarshal(raw, &in)
+	in.normalize()
 	session := id == "" || tok == ""
 	if session && os.Getenv("PIGGERY_DISABLED") == "1" {
 		return // started from inside a piggery session's tool (pi sets this): not a member
@@ -217,6 +348,7 @@ func (e *env) runHook(harness, hook string, stdin io.Reader, stderr io.Writer) {
 	if !ok {
 		return // an event the adapter does not report
 	}
+	h.keyTurn(e.dir, in.SessionID, &a)
 	if session {
 		stderr = io.Discard
 	}
@@ -254,10 +386,17 @@ func (e *env) runHook(harness, hook string, stdin io.Reader, stderr io.Writer) {
 			_, err := c.CallInto(proto.VerbJoinAuto, a, &jr)
 			return err
 		}
-		if hook == "SessionStart" && join(in.Source) != nil {
+		if hook == "SessionStart" && join(a.Source) != nil {
 			return // e.g. this session is a headless worker's: not ours to drive
 		}
 		c.AsHost(host)
+		if hook == "SessionStart" && h.turnsByHooks {
+			// Its MCP server may not have identified the session yet, and the daemon gives the
+			// role card only to a session that said what it can do: identify it here.
+			if _, err := c.CallInto(proto.VerbIdentify, sessionIdentify(h, in.SessionID, true), nil); err != nil {
+				return
+			}
+		}
 	} else {
 		c.AsParticipant(id, tok)
 	}
@@ -274,6 +413,7 @@ func (e *env) runHook(harness, hook string, stdin io.Reader, stderr io.Writer) {
 		fmt.Fprintf(stderr, "piggery hook %s: %v\n", hook, err)
 		return
 	}
+	h.forgetTurn(e.dir, in.SessionID, a, r)
 	if out := h.hookOutput(hook, r); out != nil {
 		b, _ := json.Marshal(out)
 		fmt.Fprintln(e.stdout, string(b))

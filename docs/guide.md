@@ -6,7 +6,7 @@ shows one. Install and first steps are in the [README](../README.md).
 
 ## Concepts in one screen
 
-- **Session**: an agent you opened yourself (pi, Claude Code, Codex, omp, dsh or opencode). Once piggery is
+- **Session**: an agent you opened yourself (pi, Claude Code, Codex, omp, dsh, opencode or Antigravity CLI). Once piggery is
   added to it (`piggery setup <harness>`), every new session starts **solo**: it is on the farm,
   in no team, with a mailbox and four tools (`send`, `inbox`, `who`, `agent`).
 - **Team**: a group of agents that share a shape. A solo session founds one when you ask ("make a

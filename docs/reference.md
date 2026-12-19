@@ -237,6 +237,19 @@ and the harness's error text (cut to one line; a JSON API error as `type: messag
   once trusted. Workers use the Codex home of the daemon (`$CODEX_HOME`, else `$HOME/.codex`): a daemon
   started with another `HOME` has no login there and the first turn fails with 401. A worker's
   `request_user_input` goes unanswered and ends the turn.
+- **Antigravity CLI (`agy`)**: sessions only; piggery starts no agy workers: workers of a team an agy
+  session founded run on their role's `spawn.harness`, else the default `harness`. `piggery setup agy` adds piggery's MCP server to agy's
+  global MCP config (`agy mcp add piggery`), the rule `mcp(piggery/*)` to `permissions.allow` in
+  `~/.gemini/antigravity-cli/settings.json` (without it a headless `agy -p` refuses piggery's tools)
+  and a hooks-only plugin in `~/.gemini/config/plugins/piggery`. The model sees piggery's tools as
+  `mcp_piggery_send`, `mcp_piggery_inbox`, … and gets its role card and mail as system messages at
+  the start of a turn, after a round of tool calls and when it is about to stop. piggery cannot start
+  a turn in an agy session that waits for you: mail that comes then is shown with your next prompt.
+  `/clear` keeps the session's participant (the card comes again); quitting ends it; `agy
+  --conversation <id>` goes on as the participant that conversation had. A subagent's turns are not
+  the session's and get no mail. With agy's Shared Server setting on (`attach`, `auto-start`), one
+  server runs many conversations: piggery is not tested there. Restart agy sessions that were open
+  during setup.
 - **omp**: mail that arrives as a run ends is steered in and shows in the TUI as a user message; Esc or
   `piggery abort` closes the turn unacked and the mail comes again. piggery does not see a permission
   approval, and `piggery model` cannot switch an omp session.
@@ -253,5 +266,6 @@ and the harness's error text (cut to one line; a JSON API error as `type: messag
 
 ## Harness versions
 
-Tested with pi 0.87.1, Claude Code 2.1.283, Codex 0.157.1, omp 18.4.2, dsh 0.2.0-rc.1 and opencode 1.18.34; `piggery
+Tested with pi 0.87.1, Claude Code 2.1.283, Codex 0.157.1, omp 18.4.2, dsh 0.2.0-rc.1, opencode 1.18.34 and
+Antigravity CLI 1.6.1; `piggery
 setup` and `doctor` warn about another version.

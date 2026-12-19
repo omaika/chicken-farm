@@ -53,7 +53,7 @@ func (e *Engine) Identify(ctx context.Context, c Caller, a IdentifyArgs) (Identi
 		// gone, an ok end of an open turn of this run acking its batch; then a turn still open may
 		// have ended unseen: close it without an ack (its mail comes again, at-least-once) so it
 		// neither holds back wakes nor takes a late end as an ack.
-		if !a.Again { // identify again on its connection (a role change) leaves its turn open
+		if !a.Again && !a.TurnsByHooks { // identify again on its connection (a role change) leaves its turn open
 			for _, end := range a.Ended {
 				var n int64
 				err := t.QueryRowContext(t.ctx, `SELECT batch_seq FROM batches WHERE run_id=? AND prompt_id=?
