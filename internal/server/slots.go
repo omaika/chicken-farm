@@ -26,8 +26,9 @@ import (
 //
 // A slot named for a device kind (android, ios: devices.go) also watches that kind. Every look at
 // the devices (at each place taken or given back, and every slotWatchEvery) marks a device seen for
-// the first time with the holders of the slot since the look before: one of them may have booted it.
-// A device first seen while nobody held the slot is the Human's and is never touched. When the last
+// the first time with the holders that may have started it: the one whose slot run its environment
+// names (an emulator), or for a kind that cannot tell (a simulator), every holder of the slot since
+// the look before. A device with no such holder is the Human's and is never touched. When the last
 // of a device's holders gives its place back, the device is shut down. And when more devices run
 // than the slot has places, the Human is told once, until the count is back within it.
 
@@ -58,7 +59,7 @@ type slotClient struct {
 type seenDevice struct {
 	device
 	owners map[uint64]bool // holders that may have booted it; empty: nobody's left, or the Human's
-	booted bool            // first seen while the slot was held: shut down when its owners are done
+	booted bool            // first seen with owners: shut down when they are done
 }
 
 type slot struct {
@@ -198,13 +199,18 @@ func (s *slots) retryOnce(ctx context.Context) {
 }
 
 // drop ends key's place or its wait, in every slot: its connection closed. A holder's devices
-// whose owners are all done are shut down, then the next in line get the free places.
+// whose owners are all done are shut down, then the next in line get the free places. While the
+// daemon stops (ctx done), the place only ends: its command goes on with its devices, and the
+// ones in line, whose connections close too, get nothing.
 func (s *slots) drop(ctx context.Context, key any) {
 	for _, sl := range s.byName {
 		sl.mu.Lock()
 		sl.waiting = slices.DeleteFunc(sl.waiting, func(c *slotClient) bool { return c.key == key })
 		i := slices.IndexFunc(sl.holders, func(c *slotClient) bool { return c.key == key })
-		if i < 0 {
+		if i < 0 || ctx.Err() != nil {
+			if i >= 0 {
+				sl.holders = slices.Delete(sl.holders, i, i+1)
+			}
 			sl.mu.Unlock()
 			continue
 		}
@@ -249,7 +255,9 @@ func (s *slots) look(ctx context.Context, sl *slot) {
 		}
 		owners := map[uint64]bool{}
 		for _, h := range sl.holders {
-			owners[h.id] = true
+			if !d.Traced || h.pid == d.StartedBy {
+				owners[h.id] = true
+			}
 		}
 		sl.seen[d.ID] = &seenDevice{device: d, owners: owners, booted: len(owners) > 0}
 	}

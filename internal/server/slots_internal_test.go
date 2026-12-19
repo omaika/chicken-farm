@@ -37,6 +37,13 @@ func (f *fakeDevices) boot(name string) {
 	f.runs = append(f.runs, device{ID: name, Name: name})
 }
 
+// bootBy boots a device whose kind reads who started it: the slot run of pid by (0: none).
+func (f *fakeDevices) bootBy(name string, by int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs = append(f.runs, device{ID: name, Name: name, Traced: true, StartedBy: by})
+}
+
 func (f *fakeDevices) shutDown() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -133,9 +140,10 @@ func TestProcLoad(t *testing.T) {
 	}
 }
 
-// A device first seen while the slot was held is shut down when the last of the holders that may
-// have booted it is done; a device that ran before anyone held the slot, or that was booted while
-// nobody did, is the Human's and is never touched.
+// A device whose kind cannot tell who started it (a simulator), first seen while the slot was held,
+// is shut down when the last of the holders that may have booted it is done; a device that ran
+// before anyone held the slot, or that was booted while nobody did, is the Human's and is never
+// touched.
 func TestSlotShutsDownOnlyWhatItsHoldersBooted(t *testing.T) {
 	ctx := context.Background()
 	dev := &fakeDevices{}
@@ -159,6 +167,27 @@ func TestSlotShutsDownOnlyWhatItsHoldersBooted(t *testing.T) {
 	s.drop(ctx, "c")
 	if got := dev.shutDown(); len(got) != 2 {
 		t.Fatalf("the Human's devices were shut down: %v", got)
+	}
+}
+
+// A device whose kind reads who started it (an emulator's PIGGERY_SLOT_PID) is shut down only when
+// the slot run that started it is done: one the Human starts while a command holds the slot, or one
+// another holder started, is not that command's.
+func TestSlotShutsDownOnlyWhatItsCommandStarted(t *testing.T) {
+	ctx := context.Background()
+	dev := &fakeDevices{}
+	s, _ := testSlots(map[string]int{"android": 2}, map[string]deviceKind{"android": dev}, nil)
+	s.acquire(ctx, "android", "a", "a", 101, nil)
+	s.acquire(ctx, "android", "b", "b", 102, nil)
+	dev.bootBy("human-meanwhile", 0)
+	dev.bootBy("started-by-a", 101)
+	s.drop(ctx, "b")
+	if got := dev.shutDown(); len(got) != 0 {
+		t.Fatalf("b done: shut down %v, want nothing (b started none)", got)
+	}
+	s.drop(ctx, "a")
+	if got := dev.shutDown(); !slices.Equal(got, []string{"started-by-a"}) {
+		t.Fatalf("a done: shut down %v, want only started-by-a", got)
 	}
 }
 
@@ -192,8 +221,17 @@ func TestDeviceListsFromCaptures(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the fixture is `ps -A -o pid=,ppid=,command=`; the Claude helper, crashpad_handler and netsimd are not emulators
-	if got := parseEmulators(string(ps)); !slices.Equal(got, []device{{ID: "14211", Name: "dupless_api30"}}) {
+	if got := parseEmulators(string(ps)); !slices.Equal(got, []device{{ID: "14211", Name: "dupless_api30", Traced: true}}) {
 		t.Fatalf("emulators %v", got)
+	}
+	// `ps -A -E -ww -o pid=,ppid=,command=` (macOS) of an emulator launched detached (its parent
+	// gone: ppid 1) with PIGGERY_SLOT_PID in its environment: the variable is still there.
+	ps, err = os.ReadFile("../../testdata/fixtures/android-emulator-37.2.13/ps-env.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parseEmulators(string(ps)); !slices.Equal(got, []device{{ID: "72197", Name: "dupless_api30", Traced: true, StartedBy: 4242}}) {
+		t.Fatalf("emulators with their environment %v", got)
 	}
 	js, err := os.ReadFile("../../testdata/fixtures/simctl-xcode-27.3/list-devices.json")
 	if err != nil {
@@ -202,5 +240,23 @@ func TestDeviceListsFromCaptures(t *testing.T) {
 	got, err := parseSimulators(js)
 	if err != nil || len(got) != 1 || got[0].Name != "iPhone 18 Pro" || len(got[0].ID) != 36 {
 		t.Fatalf("simulators %v, %v: want the one booted, by udid", got, err)
+	}
+}
+
+// While the daemon stops, a place ends without shutting down its devices (its command goes on) and
+// without giving it to the next in line (its connection is closing too).
+func TestSlotStoppingDaemonLeavesDevicesAndLine(t *testing.T) {
+	ctx := context.Background()
+	dev := &fakeDevices{}
+	s, _ := testSlots(map[string]int{"android": 1}, map[string]deviceKind{"android": dev}, nil)
+	s.acquire(ctx, "android", "a", "a", 1, nil)
+	dev.boot("booted-by-a")
+	granted := false
+	s.acquire(ctx, "android", "b", "b", 2, func() { granted = true })
+	stopping, stop := context.WithCancel(ctx)
+	stop()
+	s.drop(stopping, "a")
+	if got := dev.shutDown(); len(got) != 0 || granted {
+		t.Fatalf("daemon stopping: shut down %v, b granted %v; want nothing shut down, b not granted", got, granted)
 	}
 }

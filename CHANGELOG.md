@@ -34,7 +34,10 @@
   `load.memory` (0.7) and `load.settle` (90s) after the last start; the others wait in line, and `piggery slot ls`, `ps` and `top` show who
   holds and who waits. Every role card names the slots. The `android` and `ios` slots also count the
   emulators and simulators running (a `host` notice when more run than allowed) and shut down the
-  ones a command booted when it ends; ones you booted outside a slot are never touched.
+  ones a command booted when it ends. An emulator is the command's only when its environment has
+  the command's `PIGGERY_SLOT_PID`, so one you start is never touched; a simulator booted while a
+  command holds `ios` counts as that command's. Ctrl-C ends the command, and a daemon restart leaves
+  it and its devices running.
 
 ## v0.15.0 - 2026-12-01
 

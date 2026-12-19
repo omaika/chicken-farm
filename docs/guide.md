@@ -326,9 +326,12 @@ Every agent's card then says to run such work as one command inside its slot:
 -- npm run test:e2e`. A command waits in line until there is a place; `piggery slot ls` and the
 header of `top` show the load, who holds a place and who waits. For `android` and `ios`, an emulator or
 simulator booted inside the command is shut down when it ends, and the daemon tells you (a `host`
-notice) when more devices run than the slot allows, for one started outside a slot. Yours, booted
-while no command held the slot, is never touched. A slot is a promise the agents keep, not a wall:
-a command run without `slot run` is only seen when it boots a device.
+notice) when more devices run than the slot allows, for one started outside a slot. An emulator you
+start yourself is never touched, even while a command holds `android`: `slot run` marks its command's
+environment, and an emulator keeps the mark however it is launched. A simulator carries no mark: one
+you boot while a command holds `ios` is shut down with that command, so boot yours while the slot is
+free. A slot is a promise the agents keep, not a wall: a command run without `slot run` is only seen
+when it boots a device.
 
 **Audit only by hand.** `audit: {every: off}` stops the daemon's periodic audit and its `audit`
 notices; `piggery audit` still runs when you ask. A slower pace: `every: 2h`.

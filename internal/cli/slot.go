@@ -64,8 +64,18 @@ func (e *env) slotRun(args []string) error {
 	}
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, e.stdout, e.errOut()
+	// An emulator the command starts keeps this in its environment: the daemon shuts down only the
+	// ones of a command when it ends (server/devices.go).
+	cmd.Env = append(os.Environ(), "PIGGERY_SLOT_PID="+strconv.Itoa(os.Getpid()))
 	// Ctrl-C reaches the command from the terminal; a signal sent to this process alone is passed on.
-	signal.Ignore(os.Interrupt)
+	// SIGINT is caught and dropped, not ignored: an ignored signal stays ignored in the command.
+	ints := make(chan os.Signal, 1)
+	signal.Notify(ints, os.Interrupt)
+	defer signal.Stop(ints)
+	go func() {
+		for range ints {
+		}
+	}()
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)

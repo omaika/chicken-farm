@@ -8,4 +8,4 @@ What it shows: `devices` maps a runtime identifier to its devices, each with `ud
 
 | file | read by |
 |---|---|
-| `list-devices.json` | `internal/server/devices_test.go`: which simulators run |
+| `list-devices.json` | `internal/server/slots_internal_test.go`: which simulators run |

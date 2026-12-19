@@ -382,7 +382,7 @@ func (s *server) serveConn(ctx context.Context, c *conn) {
 // while the daemon itself is stopping: the sessions are still alive and will reconnect (recovery).
 func (s *server) closeConn(ctx context.Context, c *conn) {
 	c.nc.Close()
-	s.slots.drop(context.Background(), c) // its place, if it held one: given back even while stopping
+	s.slots.drop(ctx, c) // its place, if it held one; while stopping, its devices are left running
 	s.mu.Lock()
 	delete(s.conns, c)
 	caller, others := c.caller, false

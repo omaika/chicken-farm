@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -14,14 +15,25 @@ import (
 )
 
 // A slot named android or ios watches the devices of its kind: the daemon counts them (more than
-// the slot allows is told as a notice) and shuts down the ones booted while the slot was held once
-// their holders are done (slots.go). What runs is read from the machine, not from how it was
-// started, so an emulator started by its full path, by flutter or by xcodebuild counts the same.
+// the slot allows is told as a notice) and shuts down the ones a command in the slot started once
+// it is done (slots.go). What runs is read from the machine, not from how it was started, so an
+// emulator started by its full path, by flutter or by xcodebuild counts the same. Which command
+// started an emulator is read from its environment: `piggery slot run` puts its own pid there as
+// slotPIDVar, and an emulator keeps it however it was launched (capture ps-env.txt: launched
+// detached, its parent gone). A simulator runs under CoreSimulator, with nothing of the command's.
+
+// slotPIDVar is the variable `piggery slot run` sets for its command: its own pid.
+const slotPIDVar = "PIGGERY_SLOT_PID"
 
 // device is one running emulator or simulator.
 type device struct {
 	ID   string // what shutdown needs: an emulator's pid, a simulator's udid
 	Name string // the AVD or the simulator's name
+	// Traced: its kind reads which slot run started it, StartedBy, that run's pid (0: none, or
+	// unreadable). Untraced (a simulator): it counts as the holders' that held the slot when it
+	// appeared.
+	Traced    bool
+	StartedBy int
 }
 
 // deviceKind lists the running devices of one kind and shuts one down.
@@ -48,19 +60,46 @@ func deviceKinds() map[string]deviceKind {
 
 // androidEmulators are the emulator processes: `emulator` replaces itself with
 // qemu-system-<arch>[-headless], which carries -avd <name> (testdata/fixtures/android-emulator-*).
+// Who started one is read from its environment: macOS's ps shows it (-E), Linux's /proc does;
+// elsewhere none is read, and no emulator is shut down.
 type androidEmulators struct{}
 
 func (androidEmulators) list(ctx context.Context) ([]device, error) {
 	ctx, cancel := context.WithTimeout(ctx, deviceTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,command=").Output()
+	args := []string{"-A", "-o", "pid=,ppid=,command="}
+	if runtime.GOOS == "darwin" {
+		args = []string{"-A", "-E", "-ww", "-o", "pid=,ppid=,command="}
+	}
+	out, err := exec.CommandContext(ctx, "ps", args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("ps: %w", err)
 	}
-	return parseEmulators(string(out)), nil
+	list := parseEmulators(string(out))
+	if runtime.GOOS == "linux" {
+		for i := range list {
+			if env, err := os.ReadFile("/proc/" + list[i].ID + "/environ"); err == nil {
+				list[i].StartedBy = slotPID(strings.Split(string(env), "\x00"))
+			}
+		}
+	}
+	return list, nil
 }
 
-// parseEmulators reads `ps -A -o pid=,ppid=,command=`: each emulator's pid and AVD name.
+// slotPID is the pid slotPIDVar names among fields (0: none). The last one counts: ps -E shows the
+// environment after the command's arguments.
+func slotPID(fields []string) int {
+	for _, f := range slices.Backward(fields) {
+		if v, ok := strings.CutPrefix(f, slotPIDVar+"="); ok {
+			n, _ := strconv.Atoi(v)
+			return n
+		}
+	}
+	return 0
+}
+
+// parseEmulators reads `ps -A -o pid=,ppid=,command=`, with -E each process's environment after its
+// command: each emulator's pid, AVD name and the slot run that started it.
 func parseEmulators(ps string) []device {
 	var out []device
 	for line := range strings.SplitSeq(ps, "\n") {
@@ -84,7 +123,7 @@ func parseEmulators(ps string) []device {
 				break
 			}
 		}
-		out = append(out, device{ID: f[0], Name: name})
+		out = append(out, device{ID: f[0], Name: name, Traced: true, StartedBy: slotPID(args[1:])})
 	}
 	return out
 }
