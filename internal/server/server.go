@@ -672,15 +672,15 @@ func (s *server) handle(ctx context.Context, cn *conn, req proto.Request) proto.
 	case proto.VerbWatchRemove:
 		return call(req, func(a core.TimerRemoveArgs) (any, error) { return s.eng.WatchRemove(ctx, c, a) })
 	case proto.VerbIdentify:
-		return call(req, func(a core.IdentifyArgs) (any, error) {
+		return call(req, func(a proto.IdentifyArgs) (any, error) {
 			s.mu.Lock()
 			if b := cn.caller; b != nil && b.ParticipantID == c.ParticipantID && b.RunID == c.RunID && !a.NewRun {
 				a.Again = true // the same connection after a role change, not a reconnect
 			}
 			s.mu.Unlock()
-			res, err := s.eng.Identify(ctx, c, a)
-			if err != nil {
-				return nil, err
+			res, err := s.eng.Identify(ctx, c, a.IdentifyArgs)
+			if err != nil || a.Unbound {
+				return res, err
 			}
 			bound := c
 			bound.RunID = res.RunID

@@ -28,7 +28,7 @@ const (
 	VerbWatchRemove  = "watch.rm"      // args core.TimerRemoveArgs -> core.Timer (now inactive)
 	VerbAgent        = "agent"         // args core.AgentArgs -> core.AgentResult
 	VerbJoinAuto     = "join.auto"     // no auth (socket 0600 is the boundary), args core.JoinAutoArgs -> core.JoinResult
-	VerbIdentify     = "identify"      // args core.IdentifyArgs -> core.IdentifyResult; binds the connection
+	VerbIdentify     = "identify"      // args IdentifyArgs -> core.IdentifyResult; binds the connection unless unbound
 	VerbPresence     = "presence"      // args core.PresenceArgs -> {}
 	VerbHarnessEvent = "harness.event" // args core.HarnessEventArgs -> core.HarnessEventResult (adapter events)
 	VerbWhy          = "why"           // admin, args core.WhyArgs -> core.WhyResult (read-only)
@@ -54,6 +54,15 @@ const (
 	VerbSlotAcquire = "slot.acquire"
 	VerbSlots       = "slots" // no auth, no args -> SlotsResult (read-only)
 )
+
+// IdentifyArgs is identify's: core's, and whether the connection becomes the session's.
+type IdentifyArgs struct {
+	core.IdentifyArgs
+	// Unbound: a short-lived caller (a session's hook) says what the session can do. Its
+	// connection does not become the session's: closing it does not end the session, and the
+	// session's current run, which wakes and pushes go to, stays as it was.
+	Unbound bool `json:"unbound,omitempty"`
+}
 
 // SlotAcquireArgs names the slot and who asks, as top and the other waiters see them.
 type SlotAcquireArgs struct {

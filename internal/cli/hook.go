@@ -407,8 +407,10 @@ func (e *env) runHook(harness, hook string, stdin io.Reader, stderr io.Writer) {
 		c.AsHost(host)
 		if hook == "SessionStart" && h.turnsByHooks {
 			// Its MCP server may not have identified the session yet, and the daemon gives the
-			// role card only to a session that said what it can do: identify it here.
-			if _, err := c.CallInto(proto.VerbIdentify, sessionIdentify(h, in.SessionID, true), nil); err != nil {
+			// role card only to a session that said what it can do: identify it here, unbound, as
+			// this connection ends with the hook.
+			ia := proto.IdentifyArgs{IdentifyArgs: sessionIdentify(h, in.SessionID, true), Unbound: true}
+			if _, err := c.CallInto(proto.VerbIdentify, ia, nil); err != nil {
 				return
 			}
 		}
