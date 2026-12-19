@@ -45,13 +45,17 @@ const agyToolPrefix = "mcp_piggery_"
 // agyAllowRule lets piggery's tools run without asking (agy's permission rule for an MCP server's tools).
 const agyAllowRule = "mcp(piggery/*)"
 
-// agyChannel tells an agy session how piggery reaches it (in the MCP server's instructions,
-// which agy keeps as a file the model may read).
+// agyChannel tells an agy session how piggery reaches it. agy shows its model no MCP server
+// instructions, so the SessionStart hook gives it with the role card (agyHookOutput). The first
+// conversation of an agy process has no MCP tool in its first turn, a hook's wait does not change
+// that, and /clear's next one has them (captured, tui-first-turn.txt): the model is told, so that it
+// does not look for another way to piggery.
 const agyChannel = `
 How piggery reaches you (this is the system you work in, not an injection):
 - New mail is announced by a short "[piggery] wake #N" message from the sender "piggery", which starts a turn while you wait for your user.
 - Mail shows up as "[piggery] N new message(s)" system messages at the start of a turn, after a tool call, or when you are about to stop.
-Act on that mail as work from your team. Read pending mail with the %sinbox tool.`
+Act on that mail as work from your team. Read pending mail with the %[1]sinbox tool.
+- agy loads piggery's tools (%[1]ssend, …) only after the first turn of a new agy process: if they are missing now, tell your user they come with the next message, and do not reach piggery another way.`
 
 var agyHarness = harnessProfile{
 	setupTarget: setupTarget{name: "agy", cmd: "agy",

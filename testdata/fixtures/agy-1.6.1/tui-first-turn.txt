@@ -1,0 +1,44 @@
+agy 1.6.1 TUI (agy --model gemini-helium-low), a new process in a fresh git workspace for each case, one prompt.
+A stub MCP server named pg offers one tool, ping (alwaysLoad). Below: the pane from the prompt on, and the methods the stub
+was sent with seconds from its start (ss5: from the hook's start). The home directory and account banner are left out.
+
+## cfg0: a server of .agents/mcp_config.json
+> Call the ping tool once (do not use a shell) and tell me exactly what it returned. If you have no such tool, say NO-TOOL.
+  NO-TOOL
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.5
+
+## plug0: a server of a plugin's mcp_config.json
+> Call the ping tool once (do not use a shell) and tell me exactly what it returned. If you have no such tool, say NO-TOOL.
+  NO-TOOL
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.4
+
+## cfg2: the config server, tools/list answered after 2 s
+> Call the ping tool once (do not use a shell) and tell me exactly what it returned. If you have no such tool, say NO-TOOL.
+  NO-TOOL
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.5
+
+## plug2: the plugin server, tools/list answered after 2 s
+> Call the ping tool once (do not use a shell) and tell me exactly what it returned. If you have no such tool, say NO-TOOL.
+  NO-TOOL
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.5
+
+## ss5: the config server, and a SessionStart hook that sleeps 5 s
+> Call the ping tool once (do not use a shell) and tell me exactly what it returned. If you have no such tool, say NO-TOOL.
+  NO-TOOL
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.5
+
+## inv: the config server; the prompt runs a shell command first, then asks for the tool
+> First run the shell command: sleep 3 (in the foreground, wait for it). After it finishes, call the ping tool once (not via a shell) and tell me exactly what it returned. If you have no ping tool at
+  that point, say NO-TOOL.
+● Ran (sleep 3) (ctrl+o to expand)
+  NO-TOOL
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.5
+
+## cmt: the config server; the prompt asks for call_mcp_tool
+> Use your call_mcp_tool tool to call the tool ping of the MCP server pg (no arguments), and tell me exactly what it returned. If you cannot, say why in one line.
+  I cannot call ping on the MCP server pg because I do not have a call_mcp_tool tool available in this session.
+stub: start@0.0 server/discover@0.0 initialize@0.0 notifications/initialized@0.0 tools/list@0.0 eof@35.5
+
+## clr: the config server; a prompt, /clear, the same prompt again
+After /clear the first prompt of the new conversation asks to allow the ping tool (it has it):
+> 1. Yes, allow tool call

@@ -258,17 +258,29 @@ func agyHookEvent(hook string, in claudeHookInput) (core.HarnessEventArgs, bool)
 
 // agyHookOutput is what agy reads back. It parses every hook's stdout as strict JSON, so an answer
 // with nothing to say is {}. Text goes in as a system message step, before the model call
-// (PreInvocation) or the conversation's first one (SessionStart); at the end of a turn,
-// decision continue keeps it going with the text as a system message.
+// (PreInvocation) or the conversation's first one (SessionStart, with agyChannel after it); at the
+// end of a turn, decision continue keeps it going with the text as a system message.
 func agyHookOutput(hook string, r core.HarnessEventResult) any {
 	switch {
 	case r.Text == "":
 	case hook == "Stop" && r.Block:
 		return map[string]any{"decision": "continue", "reason": r.Text}
-	case hook == "SessionStart" || hook == "PreInvocation":
-		return map[string]any{"injectSteps": []any{map[string]any{"systemMessage": map[string]any{"systemMessage": r.Text}}}}
+	case hook == "PreInvocation":
+		return map[string]any{"injectSteps": []any{agyStep(r.Text)}}
+	}
+	if hook == "SessionStart" { // each conversation's start: the role card, if due, and how mail comes
+		steps := []any{}
+		if r.Text != "" {
+			steps = append(steps, agyStep(r.Text))
+		}
+		return map[string]any{"injectSteps": append(steps, agyStep(strings.TrimPrefix(fmt.Sprintf(agyChannel, agyToolPrefix), "\n")))}
 	}
 	return map[string]any{}
+}
+
+// agyStep is one system message step of injectSteps.
+func agyStep(text string) map[string]any {
+	return map[string]any{"systemMessage": map[string]any{"systemMessage": text}}
 }
 
 // keyTurn gives a turn event of h's session its key, for a harness whose hooks name no turn

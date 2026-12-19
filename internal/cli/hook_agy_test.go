@@ -200,6 +200,47 @@ func TestAgySubagentHooksAreNotTheSession(t *testing.T) {
 	}
 }
 
+// agy shows its model no MCP server instructions, so a conversation's SessionStart gives how mail
+// comes after the role card, also when no card is due (after /clear), with what to do when piggery's
+// tools are not loaded yet (tui-first-turn.txt). A turn's other hooks give only their text.
+func TestAgyHookOutput(t *testing.T) {
+	steps := func(out any) []string {
+		var o struct {
+			InjectSteps []struct {
+				SystemMessage struct {
+					SystemMessage string `json:"systemMessage"`
+				} `json:"systemMessage"`
+			} `json:"injectSteps"`
+		}
+		b, _ := json.Marshal(out)
+		json.Unmarshal(b, &o)
+		var s []string
+		for _, st := range o.InjectSteps {
+			s = append(s, st.SystemMessage.SystemMessage)
+		}
+		return s
+	}
+	channel := func(s string) bool {
+		return strings.HasPrefix(s, "How piggery reaches you") && strings.Contains(s, "mcp_piggery_inbox") &&
+			strings.Contains(s, "mcp_piggery_send") && strings.Contains(s, "first turn") && !strings.Contains(s, "%!")
+	}
+	if s := steps(agyHookOutput("SessionStart", core.HarnessEventResult{Text: "You are fox."})); len(s) != 2 || s[0] != "You are fox." || !channel(s[1]) {
+		t.Fatalf("SessionStart with the card: %q", s)
+	}
+	if s := steps(agyHookOutput("SessionStart", core.HarnessEventResult{})); len(s) != 1 || !channel(s[0]) {
+		t.Fatalf("SessionStart without a card: %q", s)
+	}
+	if s := steps(agyHookOutput("PreInvocation", core.HarnessEventResult{Text: "[piggery] 1 new message"})); !slices.Equal(s, []string{"[piggery] 1 new message"}) {
+		t.Fatalf("PreInvocation: %q", s)
+	}
+	if b, _ := json.Marshal(agyHookOutput("PreInvocation", core.HarnessEventResult{})); string(b) != "{}" {
+		t.Fatalf("PreInvocation with nothing: %s", b)
+	}
+	if b, _ := json.Marshal(agyHookOutput("Stop", core.HarnessEventResult{Text: "m", Block: true})); string(b) != `{"decision":"continue","reason":"m"}` {
+		t.Fatalf("Stop: %s", b)
+	}
+}
+
 // agy runs the hooks of the Human's plugins in `agy acp` too (capture acp-hooks.jsonl), so piggery's
 // run in an agy worker. Its driver gives it its mail: the hooks there tell the daemon nothing and
 // give nothing, or a turn they opened would give the mail a second time.

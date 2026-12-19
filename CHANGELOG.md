@@ -18,6 +18,10 @@
 - New (this fork): `top`, `ps` and `tail` show an agy session's context, turns and tail from its
   conversation's transcript, and `piggery audit` checks that an agy session got its role card
   (`card_missing`) and counts the skills it read.
+- Fix (this fork): an agy session now gets how piggery's mail reaches it (it was only in the MCP
+  server's instructions, which agy does not show its model), with the role card at each
+  conversation's start. It also says that piggery's tools come only after the first turn of a new
+  agy process, so the model asks you to send your next message instead of trying another way.
 - Fix: `piggery mcp` under a Codex session started from a Claude Code session's shell no longer
   takes that Claude session's id (`CLAUDE_CODE_SESSION_ID`) as its own; two such sessions became one
   participant.

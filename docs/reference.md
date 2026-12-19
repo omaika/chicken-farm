@@ -251,15 +251,17 @@ and the harness's error text (cut to one line; a JSON API error as `type: messag
   global MCP config (`agy mcp add piggery`), the rule `mcp(piggery/*)` to `permissions.allow` in
   `~/.gemini/antigravity-cli/settings.json` (without it a headless `agy -p` refuses piggery's tools)
   and a hooks-only plugin in `~/.gemini/config/plugins/piggery`. The model sees piggery's tools as
-  `mcp_piggery_send`, `mcp_piggery_inbox`, … (in the TUI from a new session's second prompt: agy
-  starts its MCP servers with the first and that turn does not wait for them) and gets its role card and mail as system messages at
+  `mcp_piggery_send`, `mcp_piggery_inbox`, … and gets its role card, how mail reaches it, and its mail as system messages at
   the start of a turn, after a round of tool calls and when it is about to stop. A session that
   waits for you is woken by a short `[piggery] wake #N` message from the sender `piggery`, which
   piggery's MCP server sends through the local API of its agy process (the one in
   `~/.gemini/antigravity-cli/daemon/` with that process's pid); agy runs a turn for it and the mail
   comes with that turn. With agy's Shared Server setting on (`attach`, `auto-start`) there is no such
   file for the session's process and the mail waits for your next prompt. `/clear` keeps the session's participant (the card comes again); quitting ends it; `agy
-  --conversation <id>` goes on as the participant that conversation had. A subagent's turns are not
+  --conversation <id>` goes on as the participant that conversation had. The first turn of a new agy
+  process in the TUI has none of piggery's tools (agy has not loaded its MCP servers yet; a plugin's
+  server or a wait in a hook does not change that, and after `/clear` they are there): the model is
+  told so and asks you to send your next message. A subagent's turns are not
   the session's and get no mail. Shared Server mode (one server, many conversations) is not tested
   otherwise. Restart agy sessions that were open during setup.
 - **omp**: mail that arrives as a run ends is steered in and shows in the TUI as a user message; Esc or
