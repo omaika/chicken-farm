@@ -143,7 +143,7 @@ A team already founded keeps the manifest it started with.
 
 | | Worker (any harness) | pi, omp, dsh session | Claude Code session | Codex session | agy session |
 |---|---|---|---|---|---|
-| Wake when idle | yes | yes | yes | yes | no: mail waits for your next prompt |
+| Wake when idle | yes | yes | yes | yes | yes (an agent message through agy's local API) |
 | Mail into a running turn | yes | yes (steered in) | after a tool call or at turn end | after a tool call or at turn end | after a tool call or at turn end |
 | `piggery abort` | yes | yes | no (only its own Esc) | no (only its own Esc) | no (only its own Esc) |
 | `piggery model` | yes (Codex: from its next turn) | no: choose in the session | no | no | no |
@@ -243,13 +243,15 @@ and the harness's error text (cut to one line; a JSON API error as `type: messag
   `~/.gemini/antigravity-cli/settings.json` (without it a headless `agy -p` refuses piggery's tools)
   and a hooks-only plugin in `~/.gemini/config/plugins/piggery`. The model sees piggery's tools as
   `mcp_piggery_send`, `mcp_piggery_inbox`, … and gets its role card and mail as system messages at
-  the start of a turn, after a round of tool calls and when it is about to stop. piggery cannot start
-  a turn in an agy session that waits for you: mail that comes then is shown with your next prompt.
-  `/clear` keeps the session's participant (the card comes again); quitting ends it; `agy
+  the start of a turn, after a round of tool calls and when it is about to stop. A session that
+  waits for you is woken by a short `[piggery] wake #N` message from the sender `piggery`, which
+  piggery's MCP server sends through the local API of its agy process (the one in
+  `~/.gemini/antigravity-cli/daemon/` with that process's pid); agy runs a turn for it and the mail
+  comes with that turn. With agy's Shared Server setting on (`attach`, `auto-start`) there is no such
+  file for the session's process and the mail waits for your next prompt. `/clear` keeps the session's participant (the card comes again); quitting ends it; `agy
   --conversation <id>` goes on as the participant that conversation had. A subagent's turns are not
-  the session's and get no mail. With agy's Shared Server setting on (`attach`, `auto-start`), one
-  server runs many conversations: piggery is not tested there. Restart agy sessions that were open
-  during setup.
+  the session's and get no mail. Shared Server mode (one server, many conversations) is not tested
+  otherwise. Restart agy sessions that were open during setup.
 - **omp**: mail that arrives as a run ends is steered in and shows in the TUI as a user message; Esc or
   `piggery abort` closes the turn unacked and the mail comes again. piggery does not see a permission
   approval, and `piggery model` cannot switch an omp session.

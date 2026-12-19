@@ -38,6 +38,14 @@ What they show:
   one step per line, appended as each step ends: `USER_INPUT`, `PLANNER_RESPONSE` (one model call,
   with its token counts and `tool_calls`; `CANCELED` after Esc), `GENERIC` (a tool's result: `DONE`,
   `ERROR`, `RUNNING` in the background), `SYSTEM_MESSAGE` (text agy or a hook added).
+- Every agy process writes `~/.gemini/antigravity-cli/daemon/cli_<port>.json` (its `pid`,
+  `httpPort` and a `csrfToken`) and removes it when it exits. A POST of `{"recipient":
+  <conversationId>, "senderId", "content"}` to
+  `/exa.language_server_pb.LanguageServerService/SendAgentMessage` on that port, with the token as
+  `x-codeium-csrf-token`, answers `{}`; a session that waits for its user then runs a turn for it
+  (`PreInvocation` 0 … `Stop`), and one running a turn gets it in that turn (`hooks-wake.jsonl`, the
+  two calls without the token). The message shows in the transcript as a `SYSTEM_MESSAGE`
+  `[Message] … sender=piggery …`.
 - A subagent's hooks run in the same process with a `conversationId` of its own and the parent's as
   `rootConversationId`, interleaved with the parent's (`hooks-subagent.jsonl`).
 
@@ -45,5 +53,6 @@ What they show:
 |---|---|
 | `hooks-session.jsonl` | `internal/cli/hook_agy_test.go`: the session over turns, Esc and `/clear` |
 | `hooks-subagent.jsonl` | `internal/cli/hook_agy_test.go`: a subagent's hooks are not the session's |
+| `hooks-wake.jsonl` | `internal/cli/hook_agy_test.go`: a woken session's turn starts with `PreInvocation` 0 |
 | `transcript.jsonl`, `transcript-esc.jsonl` | `internal/cli/transcript_session_test.go`: context, turns and tail of a session (`transcript-esc.jsonl` has a reply cancelled by Esc) |
 | the others | the record behind `agyHookOutput`, `agyHarness` and `piggery mcp`'s `endOnExit` |
