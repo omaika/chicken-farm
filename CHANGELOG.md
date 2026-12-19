@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## v0.16.0 - 2026-12-19
+
+Upgrade: run `piggery restart` (the schema is unchanged). To use Antigravity CLI sessions, run
+`piggery setup agy` (integration agy 1). Restart open Codex sessions started from a Claude Code
+session's shell, so their piggery MCP server is the new one. Machine slots are off until `slots` is
+set in `config.yaml`.
 
 - New (this fork): Antigravity CLI sessions join piggery. `piggery setup agy` adds piggery's MCP
   server, the permission rule `mcp(piggery/*)` and a hooks plugin to agy (integration agy 1); a
