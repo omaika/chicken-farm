@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix: `piggery mcp` under a Codex session started from a Claude Code session's shell no longer
+  takes that Claude session's id (`CLAUDE_CODE_SESSION_ID`) as its own; two such sessions became one
+  participant.
 - New (this fork): machine slots keep several teams from overloading the machine at once. `slots:
   {android: 3, ios: 3, e2e: 4}` in `config.yaml` and `piggery slot run <slot> -- <command>` run up
   to that many commands at a time, as the machine's load allows: a slot always runs one, a further

@@ -101,6 +101,7 @@ func (e *env) mcp(args []string) error {
 			return s.serve(os.Stdin)
 		}
 		s.harness, _, _ = strings.Cut(s.host, ":")
+		s.dropForeignEnv()
 		if s.shared = sharedAppServer(s.host); s.shared {
 			// Many threads, one process: no connection of its own. Each tool call names its thread
 			// (forSession); until then the tools are a solo's.
@@ -114,6 +115,7 @@ func (e *env) mcp(args []string) error {
 		s.harness, _, _ = strings.Cut(h, ":")
 	}
 	s.harness = s.profile().name
+	s.dropForeignEnv()
 	go s.keepConnected()
 	if s.host != "" && s.harness == "claude" {
 		done := make(chan struct{})
@@ -121,6 +123,15 @@ func (e *env) mcp(args []string) error {
 		go s.watchInterrupts(done)
 	}
 	return s.serve(os.Stdin)
+}
+
+// dropForeignEnv forgets the CLAUDE_CODE_* values unless Claude is the harness this server runs
+// under: another harness started from a Claude session's shell inherits them (seen live: two
+// sessions started there joined with that Claude session's id and became one participant).
+func (s *mcpServer) dropForeignEnv() {
+	if s.harness != "claude" {
+		s.ref, s.sock, s.sockTk = "", "", ""
+	}
 }
 
 // watchInterrupts ends the open turn of this Claude session when Claude says it is idle (see

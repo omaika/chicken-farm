@@ -561,6 +561,61 @@ func TestMCPCodexWaitsForTheSession(t *testing.T) {
 	}
 }
 
+// piggery mcp under a Codex session started from a Claude Code session's shell: it inherits that
+// session's CLAUDE_CODE_SESSION_ID, which must not become its session (seen live: two sessions
+// started there joined with it and became one participant). It joins nothing itself; its hooks do.
+func TestMCPIgnoresClaudeEnvUnderAnotherHarness(t *testing.T) {
+	dir, err := os.MkdirTemp("", "pgmcpe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	d := startFakeDaemon(t, dir, func(verb string, _ json.RawMessage) any {
+		if verb == proto.VerbIdentify {
+			return core.IdentifyResult{ParticipantID: "P", RunID: "R", Tools: []string{"send"}}
+		}
+		return map[string]any{}
+	})
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "claude-session")
+	t.Setenv("CLAUDE_CODE_MESSAGING_SOCKET", filepath.Join(dir, "claude.sock"))
+	old := sessionHost
+	sessionHost = func(...string) string { return "codex:9:1" }
+	t.Cleanup(func() { sessionHost = old })
+	stdin := os.Stdin
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = stdin })
+	done := make(chan error, 1)
+	go func() { done <- (&env{dir: dir, stdout: io.Discard}).mcp(nil) }()
+	calls := func() []proto.Request {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return slices.Clone(d.calls)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !slices.ContainsFunc(calls(), func(c proto.Request) bool { return c.Verb == proto.VerbIdentify }); {
+		if time.Now().After(deadline) {
+			t.Fatal("never identified")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	w.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range calls() {
+		var a struct {
+			HarnessRef string `json:"harness_ref"`
+		}
+		json.Unmarshal(c.Args, &a)
+		if c.Verb == proto.VerbJoinAuto || a.HarnessRef != "" {
+			t.Fatalf("%s with the Claude session's id: %s", c.Verb, c.Args)
+		}
+	}
+}
+
 // A Codex TUI after a daemon restart: its participant is gone and its MCP server has no session
 // id to join with, so the next hook joins (by host and the hook's session id) and sends its event
 // again (seen live: the TUI stayed out of piggery until /clear).
