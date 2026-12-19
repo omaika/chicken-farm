@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -70,6 +71,15 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 			block := strings.Replace(codexBlock("/h", "/x/piggery", nil), codexMarker(local.IntegrationVersion("codex"))+"\n", "", 1)
 			return map[string][]byte{"hooks.json": hooks, "config.toml": []byte(block)}
 		},
+		"agy": func() map[string][]byte {
+			hooks, err := json.MarshalIndent(agyHooks("/x/piggery"), "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// plugin.json is left out: its version is the integer
+			return map[string][]byte{"hooks.json": hooks, "settings.json": []byte(agyAllowRule),
+				"mcp_config.json": []byte("piggery: /x/piggery mcp")}
+		},
 		"paseo": func() map[string][]byte {
 			files := treeOf(t, func() (map[string][]byte, error) { return paseoFiles("/x/piggery") })
 			delete(files, "VERSION")
@@ -87,9 +97,10 @@ func TestIntegrationVersionsFollowWhatIsInstalled(t *testing.T) {
 		{"opencode", 9, "8ec0549c3c61"},
 		{"claude", 2, "38e55bf5761b"},
 		{"codex", 1, "c914fad6023c"},
+		{"agy", 1, "389b277d79f6"},
 		{"paseo", 4, "0a12ccfe2b97"},
 	} {
-		if runtime.GOOS == "windows" && (want.name == "claude" || want.name == "codex") {
+		if runtime.GOOS == "windows" && (want.name == "claude" || want.name == "codex" || want.name == "agy") {
 			continue // their hook commands quote the binary's path the Windows way (local.ShellQuote)
 		}
 		if got := digestOf(trees[want.name]()); got != want.digest || local.IntegrationVersion(want.name) != want.version {

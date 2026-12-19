@@ -1,0 +1,259 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sting8k/piggery/internal/core"
+	"github.com/sting8k/piggery/internal/proto"
+	"github.com/sting8k/piggery/internal/store"
+)
+
+type agyHookRec struct {
+	Event   string          `json:"event"`
+	Parents []string        `json:"parents"`
+	Input   json.RawMessage `json:"input"`
+}
+
+func readAgyHooks(t *testing.T, name string) []agyHookRec {
+	t.Helper()
+	f, err := os.Open("../../testdata/fixtures/agy-1.6.1/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var recs []agyHookRec
+	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var r agyHookRec
+		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		recs = append(recs, r)
+	}
+	return recs
+}
+
+func agyInput(t *testing.T, r agyHookRec) claudeHookInput {
+	t.Helper()
+	var in claudeHookInput
+	if err := json.Unmarshal(r.Input, &in); err != nil {
+		t.Fatal(err)
+	}
+	in.normalize()
+	return in
+}
+
+// The interactive agy path end to end over captured hooks of agy 1.6.1
+// (testdata/fixtures/agy-1.6.1/hooks-session.jsonl), mapped by the real agyHookEvent and turn keys
+// and applied to core as `piggery hook agy` does: SessionStart identifies the session and joins it by
+// host, every other hook authenticates by host. piggery mcp identifies only after the first turn
+// opened (agy starts it with the first prompt).
+//   - one participant throughout, /clear included; the role card at each conversation's start.
+//   - mail is given at a turn's start and acked by its Stop; a turn's key is kept between them.
+//   - Esc leaves no hook: the turn that got mail stays open, the next one closes it unacked and gives
+//     the mail again, and its Stop acks it.
+func TestAgySessionHookContract(t *testing.T) {
+	ctx := context.Background()
+	recs := readAgyHooks(t, "hooks-session.jsonl")
+	db, err := store.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	e := core.New(db)
+	cwd, keys := t.TempDir(), t.TempDir()
+	other, err := e.JoinAuto(ctx, core.JoinAutoArgs{Cwd: cwd, Harness: "pi", Mode: "rpc", HarnessRef: "sender"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, _ := e.Authenticate(ctx, other.ID, other.Token)
+	host := "agy:" + strings.TrimSuffix(recs[0].Parents[0], ":agy") + ":1"
+	live := func() []string {
+		var ids []string
+		rows, _ := db.Query(`SELECT id FROM participants WHERE harness='agy' AND state<>'gone' AND left_at IS NULL`)
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			rows.Scan(&id)
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	pending := func(id string) int {
+		var n int
+		db.QueryRow(`SELECT COUNT(*) FROM messages WHERE to_id=? AND acked_at IS NULL`, id).Scan(&n)
+		return n
+	}
+	h := agyHarness
+	mcpIdentified := false
+	hook := func(r agyHookRec) string {
+		t.Helper()
+		in := agyInput(t, r)
+		a, ok := agyHookEvent(r.Event, in)
+		if !ok {
+			return ""
+		}
+		h.keyTurn(keys, in.SessionID, &a)
+		if r.Event == "SessionStart" {
+			if _, err := e.JoinAuto(ctx, core.JoinAutoArgs{Cwd: cwd, Harness: "agy", Mode: "interactive",
+				HarnessRef: in.SessionID, Source: a.Source, Host: host}); err != nil {
+				t.Fatalf("join: %v", err)
+			}
+		}
+		c, err := e.AuthenticateHost(ctx, host)
+		if err != nil {
+			t.Fatalf("%s: %v", r.Event, err)
+		}
+		if r.Event == "SessionStart" {
+			if _, err := e.Identify(ctx, c, sessionIdentify(h, in.SessionID, true)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := e.HarnessEvent(ctx, c, a)
+		if err != nil {
+			t.Fatalf("%s: %v", r.Event, err)
+		}
+		h.forgetTurn(keys, in.SessionID, a, res)
+		if a.Event == core.HarnessTurnStart && !mcpIdentified {
+			mcpIdentified = true // piggery mcp, started with this prompt, identifies now
+			if _, err := e.Identify(ctx, c, sessionIdentify(h, "", true)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return res.Text
+	}
+
+	var me string
+	starts, escaped := 0, false
+	for i, r := range recs {
+		in := agyInput(t, r)
+		if r.Event == "PreInvocation" && in.InvocationNum == 0 && i+1 < len(recs) && recs[i+1].Event == "SessionStart" {
+			escaped = true // the last turn before /clear: Esc, no Stop
+			mustSend(t, e, sender, me, "mail-two-KIWI")
+		}
+		txt := hook(r)
+		switch {
+		case r.Event == "SessionStart":
+			starts++
+			if ids := live(); len(ids) != 1 || (me != "" && ids[0] != me) {
+				t.Fatalf("SessionStart %d: agy participants %v; want the one session throughout", starts, ids)
+			}
+			me = live()[0]
+			if !strings.Contains(txt, "[piggery] you are in piggery:") {
+				t.Fatalf("SessionStart %d: %q; want the role card", starts, txt)
+			}
+			if starts == 1 {
+				mustSend(t, e, sender, me, "mail-one-APPLE")
+			}
+		case r.Event == "PreInvocation" && in.InvocationNum == 0 && starts == 1 && i == 1 && !strings.Contains(txt, "mail-one-APPLE"):
+			t.Fatalf("first turn: %q; want the mail", txt)
+		case r.Event == "PreInvocation" && in.InvocationNum == 0 && escaped && starts == 2 && !strings.Contains(txt, "mail-two-KIWI"):
+			t.Fatalf("turn after Esc: %q; want the mail the escaped turn had", txt)
+		case r.Event == "Stop" && pending(me) != 0:
+			t.Fatalf("after Stop %d: %d unacked; want 0", i, pending(me))
+		}
+		if r.Event == "PreInvocation" && escaped && starts == 1 && pending(me) != 1 {
+			t.Fatalf("escaped turn: %d unacked; want its mail kept", pending(me))
+		}
+	}
+	if starts != 2 || !escaped || pending(me) != 0 {
+		t.Fatalf("starts %d, escaped %v, unacked %d", starts, escaped, pending(me))
+	}
+}
+
+// A subagent's hooks run in the session's process with a conversation of their own
+// (testdata/fixtures/agy-1.6.1/hooks-subagent.jsonl): none of them is the session's event, and
+// every hook of the session itself still is.
+func TestAgySubagentHooksAreNotTheSession(t *testing.T) {
+	var root, sub int
+	for _, r := range readAgyHooks(t, "hooks-subagent.jsonl") {
+		in := agyInput(t, r)
+		_, ok := agyHookEvent(r.Event, in)
+		mapped := r.Event == "SessionStart" || r.Event == "PreInvocation" || r.Event == "Stop"
+		switch {
+		case in.ConversationID != in.RootConversationID:
+			sub++
+			if ok {
+				t.Fatalf("subagent %s mapped", r.Event)
+			}
+		case ok != mapped:
+			t.Fatalf("session %s: mapped %v", r.Event, ok)
+		default:
+			root++
+		}
+	}
+	if root == 0 || sub == 0 {
+		t.Fatalf("capture has %d session and %d subagent hooks", root, sub)
+	}
+}
+
+// piggery mcp under agy: it leaves the card and the turns to the hooks, and when agy closes its
+// stdin it reports the session's end (agy has no hook for it; it kills its MCP servers right after,
+// capture mcp-exit.jsonl).
+func TestMCPAgyReportsEnd(t *testing.T) {
+	dir, err := os.MkdirTemp("", "pgmcpa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	d := startFakeDaemon(t, dir, func(verb string, _ json.RawMessage) any {
+		if verb == proto.VerbIdentify {
+			return core.IdentifyResult{ParticipantID: "P", RunID: "R", Tools: []string{"send"}}
+		}
+		return map[string]any{}
+	})
+	old := sessionHost
+	sessionHost = func(...string) string { return "agy:9:1" }
+	t.Cleanup(func() { sessionHost = old })
+	stdin := os.Stdin
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = stdin })
+	done := make(chan error, 1)
+	go func() { done <- (&env{dir: dir, stdout: io.Discard}).mcp(nil) }()
+	calls := func() []proto.Request {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return slices.Clone(d.calls)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !slices.ContainsFunc(calls(), func(c proto.Request) bool { return c.Verb == proto.VerbIdentify }); {
+		if time.Now().After(deadline) {
+			t.Fatal("never identified")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	w.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var ended bool
+	for _, c := range calls() {
+		switch c.Verb {
+		case proto.VerbIdentify:
+			var a core.IdentifyArgs
+			json.Unmarshal(c.Args, &a)
+			if a.HarnessRef != "" || a.Harness != "agy" || a.ToolPrefix != agyToolPrefix || !a.TurnsByHooks || !a.CardUnseen {
+				t.Fatalf("identify %+v", a)
+			}
+		case proto.VerbHarnessEvent:
+			var a core.HarnessEventArgs
+			json.Unmarshal(c.Args, &a)
+			ended = a.Event == core.HarnessSessionEnd && c.Auth != nil && c.Auth.Host == "agy:9:1"
+		}
+	}
+	if !ended {
+		t.Fatalf("no session end reported: %+v", calls())
+	}
+}

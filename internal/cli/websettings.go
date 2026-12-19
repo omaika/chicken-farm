@@ -59,6 +59,9 @@ type settingsTemplate struct {
 func (s *webServer) settings(r *http.Request) (any, error) {
 	profiles := []settingsProfile{}
 	for _, h := range harnesses {
+		if h.noWorkers { // no model or thinking to set: piggery starts none of its workers
+			continue
+		}
 		p := settingsProfile{Harness: h.name, Path: h.profilePath(s.e.dir)}
 		if o, err := readProfileObject(p.Path); err != nil {
 			p.Err = err.Error()
@@ -179,7 +182,7 @@ func (s *webServer) setProfile(r *http.Request) (any, error) {
 		return nil, fmt.Errorf("%w: %v", errUsage, err)
 	}
 	h, ok := harnessNamed(a.Harness)
-	if !ok {
+	if !ok || h.noWorkers {
 		return nil, fmt.Errorf("%w: no harness %q", errUsage, a.Harness)
 	}
 	path := h.profilePath(s.e.dir)

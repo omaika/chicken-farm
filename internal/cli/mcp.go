@@ -35,7 +35,8 @@ import (
 // first, and after /clear too). The role card goes out as the server's instructions. The daemon
 // not running is normal: tools answer that piggery is not running, and it keeps trying.
 
-// mcpPrefix is how Claude names this server's tools (server key "piggery" in --mcp-config).
+// mcpPrefix is how Claude and Codex name this server's tools (server key "piggery"); another
+// harness's profile may name them otherwise (harnessProfile.prefix).
 const mcpPrefix = "mcp__piggery__"
 
 // builtinTool is one of the built-in model tools every adapter offers, as extensions/pi/tools.json
@@ -65,7 +66,7 @@ type mcpServer struct {
 	dir               string
 	id, token, run    string
 	host              string     // a session the Human opened: its harness process (no id/token)
-	harness           string     // claude or codex: the process that started this server
+	harness           string     // claude, codex or agy: the process that started this server
 	shared            bool       // host is a shared app-server's: each tool call is served by the session its _meta.sessionId names (sessions)
 	parent            *mcpServer // a session's server under a shared app-server: its output is the parent's
 	sessions          map[string]*mcpServer
@@ -122,7 +123,47 @@ func (e *env) mcp(args []string) error {
 		defer close(done)
 		go s.watchInterrupts(done)
 	}
-	return s.serve(os.Stdin)
+	err := s.serve(os.Stdin)
+	if s.host != "" && s.profile().endOnExit {
+		s.reportEnd()
+	}
+	return err
+}
+
+// sessionIdentify is the identify of a session the Human opened, by host (its current run).
+// Piggery can add mail to a running turn (hooks) and, when its harness has a wake, start one; not
+// abort it or switch its model.
+func sessionIdentify(h harnessProfile, ref string, cardUnseen bool) core.IdentifyArgs {
+	caps := []string{core.CapSteer}
+	if h.wake != nil {
+		caps = []string{core.CapWake, core.CapSteer}
+	}
+	return core.IdentifyArgs{Harness: h.name, HarnessRef: ref, ToolPrefix: h.prefix(), ProtocolVersion: core.ProtocolVersion,
+		CardUnseen: cardUnseen, TurnsByHooks: h.turnsByHooks, Mode: "interactive", Capabilities: caps}
+}
+
+// reportEnd tells the daemon this session ended, for a harness with no hook for that (endOnExit).
+// agy closes its MCP servers' stdin when it quits, after its last hook, and kills them soon after,
+// before it exits itself (captured, agy-1.6.1/mcp-exit.jsonl): so the end goes at once, while the
+// process still lives to vouch for this one. With no connection yet (still waiting for the hooks to
+// join the session) it dials one. A harness that only restarted its MCP servers goes on: its next
+// hook finds the session gone and joins it again.
+func (s *mcpServer) reportEnd() {
+	end := core.HarnessEventArgs{Event: core.HarnessSessionEnd}
+	s.mu.Lock()
+	c := s.conn
+	s.mu.Unlock()
+	if c != nil {
+		_ = c.call(proto.VerbHarnessEvent, end, nil)
+		return
+	}
+	cl, err := Dial(s.dir, false)
+	if err != nil {
+		return
+	}
+	defer cl.Close()
+	cl.AsHost(s.host)
+	_, _ = cl.CallInto(proto.VerbHarnessEvent, end, nil)
 }
 
 // dropForeignEnv forgets the CLAUDE_CODE_* values unless Claude is the harness this server runs
@@ -258,11 +299,12 @@ func (s *mcpServer) connect() (*daemonConn, error) {
 	}
 	c := newDaemonConn(cl)
 	// At start the card goes out as the server's instructions. A reconnect shows the model no card:
-	// if the role changed while no connection could carry the push, the next hook gives it.
+	// if the role changed while no connection could carry the push, the next hook gives it. So
+	// do a session's hooks when its harness shows the model no instructions (cardByHook).
 	s.mu.Lock()
 	reconnect := s.ident != nil
 	s.mu.Unlock()
-	if err := s.identify(c, reconnect); err != nil {
+	if err := s.identify(c, reconnect || (s.host != "" && s.profile().cardByHook)); err != nil {
 		c.close()
 		return nil, err
 	}
@@ -289,12 +331,10 @@ func (s *mcpServer) joinArgs(source string) core.JoinAutoArgs {
 // card now, so the daemon keeps it due for the next hook.
 func (s *mcpServer) identify(c *daemonConn, cardUnseen bool) error {
 	var r core.IdentifyResult
-	a := core.IdentifyArgs{RunID: s.run, Harness: s.harness, HarnessRef: s.ref, ToolPrefix: mcpPrefix,
+	a := core.IdentifyArgs{RunID: s.run, Harness: s.harness, HarnessRef: s.ref, ToolPrefix: s.profile().prefix(),
 		ProtocolVersion: core.ProtocolVersion, CardUnseen: cardUnseen}
 	if s.host != "" {
-		// The run is the session's current one (auth by host). Piggery can wake it (the inbox
-		// socket) and add mail to a running turn (hooks), not abort it or switch its model.
-		a.Mode, a.Capabilities = "interactive", []string{core.CapWake, core.CapSteer}
+		a = sessionIdentify(s.profile(), s.ref, cardUnseen)
 	}
 	err := c.call(proto.VerbIdentify, a, &r)
 	if err != nil {
@@ -317,7 +357,9 @@ func (s *mcpServer) identify(c *daemonConn, cardUnseen bool) error {
 func (s *mcpServer) onPush(p proto.Push) {
 	switch p.Event {
 	case proto.EventWake:
-		s.profile().wake(s, p.Ref)
+		if wake := s.profile().wake; wake != nil {
+			wake(s, p.Ref)
+		}
 	case proto.EventRole:
 		s.mu.Lock()
 		c := s.conn
@@ -390,13 +432,13 @@ Act on that mail as work from your team. Read pending mail with the %sinbox tool
 
 // channel is the mail-channel part of a session's instructions for its harness.
 func (s *mcpServer) channel() string {
-	return fmt.Sprintf(s.profile().channel, mcpPrefix)
+	return fmt.Sprintf(s.profile().channel, s.profile().prefix())
 }
 
 // profile is the harness this server serves; one it cannot tell (no session host found) is
 // Claude's, the harness piggery mcp was first made for.
 func (s *mcpServer) profile() harnessProfile {
-	if h, ok := harnessNamed(s.harness); ok && h.wake != nil {
+	if h, ok := harnessNamed(s.harness); ok && h.channel != "" {
 		return h
 	}
 	return claudeHarness
@@ -592,17 +634,22 @@ func (s *mcpServer) toolList() []any {
 	}
 	for _, t := range mcpBaseTools {
 		if slices.Contains(id.Tools, t) {
-			tools = append(tools, baseTool(t))
+			tools = append(tools, s.baseTool(t))
 		}
 	}
 	return tools
 }
 
-// baseTool is the MCP definition of a built-in tool (the file's, with this server's tool names).
-func baseTool(name string) map[string]any {
+// baseTool is the MCP definition of a built-in tool (the file's, with the tool names and _meta of
+// the harness this server serves).
+func (s *mcpServer) baseTool(name string) map[string]any {
 	i := slices.IndexFunc(builtinTools, func(t builtinTool) bool { return t.Name == name })
-	t := builtinTools[i]
-	return map[string]any{"name": t.Name, "description": core.WithToolNames(t.Description, mcpPrefix), "inputSchema": t.Parameters}
+	t, h := builtinTools[i], s.profile()
+	tool := map[string]any{"name": t.Name, "description": core.WithToolNames(t.Description, h.prefix()), "inputSchema": t.Parameters}
+	if h.toolMeta != nil {
+		tool["_meta"] = h.toolMeta
+	}
+	return tool
 }
 
 func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
@@ -657,9 +704,9 @@ func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
 		case len(msgs) == 0:
 			return "No new messages.", nil
 		case a.View != "":
-			return core.RenderMail(msgs, fmt.Sprintf("view %s, %d message(s), nothing marked read", a.View, len(msgs)), mcpPrefix, time.Now()), nil
+			return core.RenderMail(msgs, fmt.Sprintf("view %s, %d message(s), nothing marked read", a.View, len(msgs)), s.profile().prefix(), time.Now()), nil
 		}
-		return core.RenderMail(msgs, "", mcpPrefix, time.Now()), nil
+		return core.RenderMail(msgs, "", s.profile().prefix(), time.Now()), nil
 	case name == "who":
 		var ps []core.Presence
 		if err := c.call(proto.VerbWho, nil, &ps); err != nil {
@@ -699,7 +746,7 @@ func (s *mcpServer) callTool(name string, raw json.RawMessage) (string, error) {
 			id, _ = s.identityWithin(0)
 			tools := make([]string, len(id.Tools))
 			for i, t := range id.Tools {
-				tools[i] = mcpPrefix + t
+				tools[i] = s.profile().prefix() + t
 			}
 			yours := "your tools: " + strings.Join(tools, ", ")
 			card := "\n\nYour role card, what you follow from now on:\n" + id.RoleCard

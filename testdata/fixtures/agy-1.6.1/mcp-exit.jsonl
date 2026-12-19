@@ -1,0 +1,13 @@
+{"t": 1797657554.66, "mcp": "start", "parents": ["97594:agy"]}
+{"t": 1797657554.66, "mcp": "in", "msg": {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/clientCapabilities": {"elicitation": {"form": {}, "url": {}}, "roots": {"listChanged": true}}, "io.modelcontextprotocol/clientInfo": {"name": "antigravity-client", "version": "v1.0.0"}, "io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}}
+{"t": 1797657554.66, "mcp": "out", "msg": {"jsonrpc": "2.0", "id": 1, "result": {}}}
+{"t": 1797657554.66, "mcp": "in", "msg": {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "antigravity-client", "version": "v1.0.0"}, "protocolVersion": "2025-11-25", "capabilities": {"elicitation": {"form": {}, "url": {}}, "roots": {"listChanged": true}}}}}
+{"t": 1797657554.66, "mcp": "out", "msg": {"jsonrpc": "2.0", "id": 2, "result": {"protocolVersion": "2025-11-25", "capabilities": {"tools": {"listChanged": true}}, "serverInfo": {"name": "piggery", "version": "0"}, "instructions": "CAPTURE-INSTRUCTIONS: you are owl, a test session."}}}
+{"t": 1797657554.66, "mcp": "in", "msg": {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}}
+{"t": 1797657554.66, "mcp": "in", "msg": {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}}}
+{"t": 1797657554.66, "mcp": "out", "msg": {"jsonrpc": "2.0", "id": 3, "result": {"tools": [{"name": "ping", "description": "Returns pong. Call it when asked to ping.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}, "_meta": {"antigravity/alwaysLoad": true}}]}}}
+{"t": 1797657554.749, "event": "SessionStart", "parents": ["97594:agy"]}
+{"t": 1797657554.85, "event": "PreInvocation", "parents": ["97594:agy"]}
+{"t": 1797657556.472, "event": "PostInvocation", "parents": ["97594:agy"]}
+{"t": 1797657556.569, "event": "Stop", "parents": ["97594:agy"]}
+{"t": 1797657556.614, "mcp": "stdin closed"}

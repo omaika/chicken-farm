@@ -10,7 +10,8 @@ import (
 	"github.com/sting8k/piggery/internal/jsonobj"
 )
 
-// The worker profiles ~/.piggery/harness/{pi,claude,codex,omp,dsh,opencode}.json: each harness's default profile
+// The worker profiles ~/.piggery/harness/{pi,claude,codex,omp,dsh,opencode}.json, and agy.json (sessions
+// only: its cmd and tested versions): each harness's default profile
 // below is what setup writes and what a missing key is filled with. Every field is written (no
 // omitempty), so the file shows every key the driver reads.
 
@@ -48,6 +49,19 @@ var DefaultClaudeProfile = ClaudeProfile{
 // DefaultCodexProfile is the default codex.json: the native tool
 // groups a worker must not have (a role keeps one with allow_tools), no MCP server of the Human's
 // blacklisted.
+// AgyProfile is agy.json: piggery starts no agy workers, so it names only the command setup and
+// doctor look for and the versions piggery was tested with (`agy --version`).
+type AgyProfile struct {
+	Cmd            string   `json:"cmd"`
+	TestedVersions []string `json:"tested_versions"`
+}
+
+// AgyProfilePath is where the agy profile is read from.
+func AgyProfilePath(dir string) string { return filepath.Join(dir, "harness", "agy.json") }
+
+// DefaultAgyProfile is the default agy.json.
+var DefaultAgyProfile = AgyProfile{Cmd: "agy", TestedVersions: []string{"1.6.1"}}
+
 var DefaultCodexProfile = CodexProfile{
 	Cmd: "codex", Args: []string{}, Env: []string{}, Model: Inherit, Thinking: Inherit,
 	DisabledTools: map[string]string{"goals": "features.goals=false", "apps": "features.apps=false",
@@ -71,6 +85,7 @@ func DefaultProfiles(dir string) []struct {
 		{OmpProfilePath(dir), DefaultOmpProfile},
 		{DshProfilePath(dir), DefaultDshProfile},
 		{OpencodeProfilePath(dir), DefaultOpencodeProfile},
+		{AgyProfilePath(dir), DefaultAgyProfile},
 	}
 }
 
@@ -131,6 +146,16 @@ func CheckProfiles(dir string) (errs []error) {
 		{OmpProfilePath(dir), func() error { _, err := ompCodec{piCodec{dir: dir}}.profile(); return err }},
 		{DshProfilePath(dir), func() error { _, err := (&dshCodec{dir: dir}).profile(); return err }},
 		{OpencodeProfilePath(dir), func() error { _, err := (&opencodeCodec{dir: dir}).profile(); return err }},
+		{AgyProfilePath(dir), func() error {
+			var p AgyProfile
+			b, err := os.ReadFile(AgyProfilePath(dir))
+			if err == nil {
+				if err = json.Unmarshal(b, &p); err != nil {
+					err = fmt.Errorf("agy profile %s: %w", AgyProfilePath(dir), err)
+				}
+			}
+			return err
+		}},
 	} {
 		if _, err := os.Stat(p.path); err != nil {
 			continue

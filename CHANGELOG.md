@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New (this fork): Antigravity CLI sessions join piggery. `piggery setup agy` adds piggery's MCP
+  server, the permission rule `mcp(piggery/*)` and a hooks plugin to agy (integration agy 1); a
+  session you open gets its role card and mail as system messages at the start of a turn, after
+  tool calls and before it stops, and its mail is acked at the end of the turn that got it. agy
+  sessions only: piggery starts no agy workers, and mail that comes while agy waits for you is shown
+  with your next prompt.
 - Fix: `piggery mcp` under a Codex session started from a Claude Code session's shell no longer
   takes that Claude session's id (`CLAUDE_CODE_SESSION_ID`) as its own; two such sessions became one
   participant.
