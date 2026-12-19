@@ -33,6 +33,11 @@ What they show:
 - In `-p`, an MCP tool is refused unless a permission rule allows it: a `PreToolUse` hook answering
   `{"decision":"allow"}` does not (`permission-hook-allow-denied.stream.jsonl`), the rule
   `mcp(piggery/*)` does (`permission-rule-allowed.stream.jsonl`); `mcp(piggery)` does not.
+- A conversation's transcript (`transcriptPath`, `transcript*.jsonl` here, copied from
+  `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript_full.jsonl`) is
+  one step per line, appended as each step ends: `USER_INPUT`, `PLANNER_RESPONSE` (one model call,
+  with its token counts and `tool_calls`; `CANCELED` after Esc), `GENERIC` (a tool's result: `DONE`,
+  `ERROR`, `RUNNING` in the background), `SYSTEM_MESSAGE` (text agy or a hook added).
 - A subagent's hooks run in the same process with a `conversationId` of its own and the parent's as
   `rootConversationId`, interleaved with the parent's (`hooks-subagent.jsonl`).
 
@@ -40,4 +45,5 @@ What they show:
 |---|---|
 | `hooks-session.jsonl` | `internal/cli/hook_agy_test.go`: the session over turns, Esc and `/clear` |
 | `hooks-subagent.jsonl` | `internal/cli/hook_agy_test.go`: a subagent's hooks are not the session's |
+| `transcript.jsonl`, `transcript-esc.jsonl` | `internal/cli/transcript_session_test.go`: context, turns and tail of a session (`transcript-esc.jsonl` has a reply cancelled by Esc) |
 | the others | the record behind `agyHookOutput`, `agyHarness` and `piggery mcp`'s `endOnExit` |

@@ -39,7 +39,7 @@ you (admin, read from `~/.piggery/admin.token`) and start the daemon if it is no
 | `gc --closed-before D [--dry-run]` | Archive, verify and delete closed teams and gone solo sessions; one whose mail to someone outside it is still unread is kept until it is read. Also cuts the run logs of workers gone over 7 days in open teams (and gone solos) to their last run's final 1000 records / 5 MB (`run logs trimmed: N workers, X freed`); `top` shows the same context and turns for them after. A worker with a log written in the last hour runs again and is left alone |
 | `archive show <file> [--table T]` | Print a gc archive (local, no daemon) |
 | `check [--json]` | Local, no daemon, changes nothing: reads `config.yaml`, `harness/*.json`, every template and the `prompts` entries with the loaders the daemon and `team up` use. An error line for what they refuse, then `warning:` lines for what they skip or ignore (a prompt left out, a `to: notify` line, an old `hooks/notify`); exit 1 when any error. `--json`: `{"errors": [], "warnings": []}` |
-| `audit [--team T]` | Known ways the open teams go wrong, from what the farm recorded, each with its evidence (`#N`, a file); no model, nothing changed; exit 1 on a problem. Problems: `card_missing` (a Claude or Codex session in a team whose transcript never had its role card), `task_lost` (a member gone with its latest task neither handed back, accepted nor dropped, or never delivered), `ask_unanswered` (an `ask` older than 30 min that whom it asked never answered: no reply to it or to a later mail of the asker), `skill_missing` (a role lists a skill with no `SKILL.md`). Info: `skill_unread` (a skill no member of a role read, counted from tool calls in run logs and transcripts) |
+| `audit [--team T]` | Known ways the open teams go wrong, from what the farm recorded, each with its evidence (`#N`, a file); no model, nothing changed; exit 1 on a problem. Problems: `card_missing` (a Claude, Codex or agy session in a team whose transcript never had its role card), `task_lost` (a member gone with its latest task neither handed back, accepted nor dropped, or never delivered), `ask_unanswered` (an `ask` older than 30 min that whom it asked never answered: no reply to it or to a later mail of the asker), `skill_missing` (a role lists a skill with no `SKILL.md`). Info: `skill_unread` (a skill no member of a role read, counted from tool calls in run logs and transcripts) |
 | `doctor` | Findings about the daemon's state; exit 1 when any |
 | `shutdown` / `restart` | Stop the daemon (workers stopped), or stop and start it again from this binary |
 | `update [--check] [--force]` | Install the latest release in place; `--force` for a build from source (`dev`, `dev-<sha>`); `--check` prints the current and latest versions and `vX available` when a newer one is out |
@@ -141,15 +141,15 @@ A team already founded keeps the manifest it started with.
 
 ## Harness capabilities
 
-| | Worker (any harness) | pi, omp, dsh session | Claude Code session | Codex session |
-|---|---|---|---|---|
-| Wake when idle | yes | yes | yes | yes |
-| Mail into a running turn | yes | yes (steered in) | after a tool call or at turn end | after a tool call or at turn end |
-| `piggery abort` | yes | yes | no (only its own Esc) | no (only its own Esc) |
-| `piggery model` | yes (Codex: from its next turn) | no: choose in the session | no | no |
-| `kill`, `resume` | yes | no | no | no |
-| Role card | system prompt (Codex: developer instructions) | system prompt | MCP instructions | MCP instructions |
-| Context, turns and tail in `top` | yes | yes (its session file) | yes (its transcript) | yes (its rollout; none for an ephemeral thread) |
+| | Worker (any harness) | pi, omp, dsh session | Claude Code session | Codex session | agy session |
+|---|---|---|---|---|---|
+| Wake when idle | yes | yes | yes | yes | no: mail waits for your next prompt |
+| Mail into a running turn | yes | yes (steered in) | after a tool call or at turn end | after a tool call or at turn end | after a tool call or at turn end |
+| `piggery abort` | yes | yes | no (only its own Esc) | no (only its own Esc) | no (only its own Esc) |
+| `piggery model` | yes (Codex: from its next turn) | no: choose in the session | no | no | no |
+| `kill`, `resume` | yes | no | no | no | no |
+| Role card | system prompt (Codex: developer instructions) | system prompt | MCP instructions | MCP instructions | a hook, at each conversation's start |
+| Context, turns and tail in `top` | yes | yes (its session file) | yes (its transcript) | yes (its rollout; none for an ephemeral thread) | yes (its conversation's transcript) |
 
 `top`, `ps --json` and `ps --view` read context and turns from these logs, only what each gained since
 the last read (kept in `cache/logs.json`). The logs of a member or session that is `gone` are not

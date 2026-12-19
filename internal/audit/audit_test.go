@@ -46,8 +46,9 @@ func findingKeys(fs []Finding) map[string]bool {
 	return out
 }
 
-// A session in a team whose transcript never had its role card is a problem; one that had it (the
-// card's words inside a JSON record) is not. A worker's card is in its system prompt: not checked.
+// A session in a team whose transcript never had its role card is a problem (an agy session too:
+// its card comes from a hook, as text); one that had it (the card's words inside a JSON record) is
+// not. A worker's card is in its system prompt: not checked.
 func TestAuditCardMissing(t *testing.T) {
 	dir := t.TempDir()
 	without, with := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "b.jsonl")
@@ -57,10 +58,11 @@ func TestAuditCardMissing(t *testing.T) {
 		{ID: "s1", Name: "sup", Role: "supervisor", State: "idle", Harness: "claude", Transcript: &core.Transcript{Path: without, Format: "claude"}},
 		{ID: "s2", Name: "sup2", Role: "supervisor", State: "idle", Harness: "claude", Transcript: &core.Transcript{Path: with, Format: "claude"}},
 		{ID: "w1", Name: "w1", Role: "peer", State: "idle", Harness: "claude", Headless: true},
+		{ID: "s3", Name: "sup3", Role: "supervisor", State: "idle", Harness: "agy", Transcript: &core.Transcript{Path: without, Format: "agy"}},
 	}}
 	got := findingKeys(Run(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}}))
-	if !got["card_missing sup"] || got["card_missing sup2"] || got["card_missing w1"] {
-		t.Fatalf("findings %v; want card_missing for sup only", got)
+	if !got["card_missing sup"] || !got["card_missing sup3"] || got["card_missing sup2"] || got["card_missing w1"] {
+		t.Fatalf("findings %v; want card_missing for sup and sup3 only", got)
 	}
 }
 
@@ -69,7 +71,7 @@ func TestAuditCardMissing(t *testing.T) {
 // problem; one nobody of the role read is told as info.
 func TestAuditSkills(t *testing.T) {
 	dir := t.TempDir()
-	for _, n := range []string{"read", "unread", "native", "win"} {
+	for _, n := range []string{"read", "unread", "native", "win", "agyread"} {
 		writeSkill(t, filepath.Join(dir, "skills"), n, "x")
 	}
 	skill := func(n string) string { return filepath.Join(dir, "skills", n, "SKILL.md") }
@@ -79,17 +81,24 @@ func TestAuditSkills(t *testing.T) {
 		map[string]any{"type": "tool_execution_start", "toolName": "bash", "args": map[string]any{"command": `type C:\Users\u\.piggery\skills\win\SKILL.md`}},
 		map[string]any{"type": "message", "message": map[string]any{"content": []any{
 			map[string]any{"type": "tool_use", "name": "Skill", "input": map[string]any{"skill": "native"}}}}})
-	skills := []string{"read", "unread", "native", "win", "gone-skill"}
+	// An agy session reads a skill with a tool call of its step (capture agy-1.6.1/transcript.jsonl).
+	agy := filepath.Join(dir, "agy.jsonl")
+	writeLines(t, agy,
+		map[string]any{"type": "SYSTEM_MESSAGE", "content": "You are a1, " + core.CardMark("lead", "api")},
+		map[string]any{"type": "PLANNER_RESPONSE", "tool_calls": []any{
+			map[string]any{"name": "view_file", "args": map[string]any{"AbsolutePath": skill("agyread"), "toolSummary": "read the skill"}}}})
+	skills := []string{"read", "unread", "native", "win", "agyread", "gone-skill"}
 	team := core.TeamState{Name: "api", Members: []core.MemberState{
-		{ID: "l1", Name: "l1", Role: "lead", State: "idle", Headless: true, RunID: "r1", Skills: &skills}}}
+		{ID: "l1", Name: "l1", Role: "lead", State: "idle", Headless: true, RunID: "r1", Skills: &skills},
+		{ID: "a1", Name: "a1", Role: "lead", State: "idle", Harness: "agy", Skills: &skills, Transcript: &core.Transcript{Path: agy, Format: "agy"}}}}
 	fs := Run(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}})
 	got := map[string]string{}
 	for _, f := range fs {
 		got[f.Kind+" "+f.Skill] = f.Level
 	}
 	if got["skill_unread unread"] != LevelInfo || got["skill_missing gone-skill"] != LevelProblem ||
-		got["skill_unread read"] != "" || got["skill_unread native"] != "" || got["skill_unread win"] != "" {
-		t.Fatalf("findings %v; want unread as info, gone-skill missing, read, native and win (a Windows path) used", got)
+		got["skill_unread read"] != "" || got["skill_unread native"] != "" || got["skill_unread win"] != "" || got["skill_unread agyread"] != "" {
+		t.Fatalf("findings %v; want unread as info, gone-skill missing, read, native, win (a Windows path) and agyread used", got)
 	}
 	// The daemon's audit runs often: it finds the problem without counting reads.
 	ps := Problems(Input{Dir: dir, Now: time.Now(), Teams: []core.TeamState{team}})
