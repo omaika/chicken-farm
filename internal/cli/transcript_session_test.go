@@ -100,3 +100,35 @@ func TestOmpSessionFileReplay(t *testing.T) {
 		t.Fatalf("ctx %d turns %d tail %q", ctx, turns, lines)
 	}
 }
+
+// Real Antigravity CLI transcripts (testdata/fixtures/agy-1.6.1/transcript.jsonl, and
+// transcript-esc.jsonl with a reply cancelled by Esc): the latest model call's context (input,
+// cached input, output), one turn per model call, the cancelled one included, and a tail of the
+// prompts without agy's wrapping, each tool call with its named result (ok, error, running in the
+// background) and the replies; the system messages agy and piggery's hooks add are not in it.
+func TestAgyTranscriptReplay(t *testing.T) {
+	ctx, turns, lines := replay(t, "agy", "../../testdata/fixtures/agy-1.6.1/transcript.jsonl")
+	if ctx != 16310 || turns != 11 {
+		t.Errorf("ctx %d turns %d, want 16310 and 11", ctx, turns)
+	}
+	for _, want := range []string{"user: Reply with one word: ready", "assistant: ready", "> mcp_piggery_send body=pong reply_to=#1 to=cloud",
+		`< mcp_piggery_send error: refused (visibility.unknown_target): no participant or team "cloud" in view`, "> mcp_piggery_who",
+		"> run_command sleep 20", "< run_command ok: Command exited with code 0. Command output: second", "assistant: finished BANANA"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("tail has no %q: %q", want, lines)
+		}
+	}
+	for _, l := range lines {
+		if bytes.Contains([]byte(l), []byte("[piggery]")) || bytes.Contains([]byte(l), []byte("SYSTEM_MESSAGE")) || bytes.Contains([]byte(l), []byte("Created At")) {
+			t.Errorf("text agy or a hook added is in the tail: %q", l)
+		}
+	}
+	if !slices.ContainsFunc(lines, func(l string) bool {
+		return bytes.HasPrefix([]byte(l), []byte("< run_command running: Tool is running as a background task"))
+	}) {
+		t.Errorf("no running background tool in %q", lines)
+	}
+	if ctx, turns, _ := replay(t, "agy", "../../testdata/fixtures/agy-1.6.1/transcript-esc.jsonl"); ctx != 14774 || turns != 3 {
+		t.Errorf("with a cancelled reply: ctx %d turns %d, want 14774 and 3", ctx, turns)
+	}
+}

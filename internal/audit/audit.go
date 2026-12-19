@@ -64,14 +64,17 @@ func Problems(in Input) []Finding {
 	return append(out, skillMissing(in.Dir, in.Teams)...)
 }
 
-// cardChecks: a Claude or Codex session in the team whose transcript never had its role card.
-// Their card reaches the model only as text in the conversation (the MCP server's instructions, a
-// tool answer, a hook); a worker's is in its system prompt, and pi, omp, dsh and opencode put it
-// there on every turn.
+// cardByText are the harnesses whose session gets its role card only as text in the conversation
+// (the MCP server's instructions, a tool answer, a hook); a worker's is in its system prompt, and
+// pi, omp, dsh and opencode put it there on every turn.
+var cardByText = map[string]bool{"claude": true, "codex": true, "agy": true}
+
+// cardChecks: a session in the team whose card comes as text (cardByText) and whose transcript
+// never had it.
 func cardChecks(t core.TeamState) []Finding {
 	var out []Finding
 	for _, m := range t.Members {
-		if m.Headless || m.State == "gone" || (m.Harness != "claude" && m.Harness != "codex") || m.Transcript == nil {
+		if m.Headless || m.State == "gone" || !cardByText[m.Harness] || m.Transcript == nil {
 			continue
 		}
 		mark := core.CardMark(m.Role, t.Name)
@@ -317,8 +320,8 @@ func skillUses(files, names []string) map[string]int {
 }
 
 // toolCalls are the tool calls in one record, each as "<tool name> <input JSON>": a run log's
-// tool_execution_start (args), a Claude tool_use (input), a pi toolCall (arguments), wherever they
-// sit in the record.
+// tool_execution_start (args), a Claude tool_use (input), a pi toolCall (arguments), an agy step's
+// tool_calls (args), wherever they sit in the record.
 func toolCalls(line []byte) []string {
 	var v any
 	if json.Unmarshal(line, &v) != nil {
@@ -343,6 +346,14 @@ func toolCalls(line []byte) []string {
 			if in != nil {
 				b, _ := json.Marshal(in)
 				out = append(out, name+" "+string(b))
+			}
+			if calls, ok := o["tool_calls"].([]any); ok {
+				for _, c := range calls {
+					if c, ok := c.(map[string]any); ok && c["args"] != nil {
+						b, _ := json.Marshal(c["args"])
+						out = append(out, str(c["name"])+" "+string(b))
+					}
+				}
 			}
 			for _, y := range o {
 				walk(y)
