@@ -240,6 +240,9 @@ and the harness's error text (cut to one line; a JSON API error as `type: messag
 - **Antigravity CLI (`agy`)**: workers run `agy acp` (the Agent Client Protocol) with your agy login
   and setup, without permission prompts (`--dangerously-skip-permissions`). The role card is added to
   agy's system prompt, and each batch of mail is one prompt; one that comes during a turn joins it.
+  A turn lasts as long as the background commands and timers the worker started in it: mail that
+  comes meanwhile is read at once but acked when they end, the worker shows `working` until then, and
+  a `silent_for` timer may fire for it (a server left running keeps it there until stopped).
   piggery's MCP server is the worker session's own, named `piggery_worker`: a worker's tools are
   `mcp_piggery_worker_send`, `mcp_piggery_worker_inbox`, …, and the `piggery` server and hooks that
   `setup agy` installs for sessions do nothing in a worker. `model` is an agy model id (`agy models`:

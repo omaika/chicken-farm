@@ -72,7 +72,10 @@ the capture plugin's hooks logged during one of these runs (`{"hook", "parent", 
   and the turn goes on (`acp-queue-cancel.jsonl`, ids 6 and 7). `session/cancel` ends the turn: its
   tool `failed`, its prompt `cancelled`, and the process takes the next prompt.
 - A turn waits for the background commands it started: their end is in the same turn, before the
-  prompt's answer (`acp-background.jsonl`).
+  prompt's answer (`acp-background.jsonl`), also after 10 minutes (`acp-background-long.jsonl`), and
+  so does a timer of the `schedule` tool (`acp-schedule.jsonl`); agy starts no turn of its own. A
+  prompt sent while the turn waits is answered at once and answers the earlier prompt `end_turn`;
+  its own answer comes when the command ends (`acp-background-mail.jsonl`).
 - Each model call ends with a `usage_update` whose `_meta.antigravity.turnUsage` sums the turn so far
   and whose `used` is the context then; one before the first call has no `turnUsage`.
 - With `--dangerously-skip-permissions` no tool asks; without it every tool, an MCP one too, sends a
@@ -98,7 +101,7 @@ the next one, SIGINT ends the process (`result` `interrupted`), and `/model` the
 | `hooks-subagent.jsonl` | `internal/cli/hook_agy_test.go`: a subagent's hooks are not the session's |
 | `hooks-wake.jsonl` | `internal/cli/hook_agy_test.go`: a woken session's turn starts with `PreInvocation` 0 |
 | `transcript.jsonl`, `transcript-esc.jsonl` | `internal/cli/transcript_session_test.go`: context, turns and tail of a session (`transcript-esc.jsonl` has a reply cancelled by Esc) |
-| `acp-queue-cancel.jsonl`, `acp-background.jsonl` | `internal/driver/local/agy_test.go`: batch ends and standard records of a worker |
+| `acp-queue-cancel.jsonl`, `acp-background.jsonl`, `acp-background-mail.jsonl` | `internal/driver/local/agy_test.go`: batch ends and standard records of a worker |
 | `acp-model.jsonl`, `acp-queue-cancel.jsonl` | `internal/driver/local/agy_test.go`: the fake `agy acp` answers with them |
 | `acp-hooks.jsonl` | `internal/cli/hook_agy_test.go`: piggery's hooks do nothing in a worker |
 | the other `acp-*.jsonl` | the record behind the agy codec's session server (`internal/driver/local/agy.go`) |
