@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- New (this fork): machine slots keep several teams from overloading the machine at once. `slots:
+  {android: 3, ios: 3, e2e: 4}` in `config.yaml` and `piggery slot run <slot> -- <command>` run up
+  to that many commands at a time, as the machine's load allows: a slot always runs one, a further
+  one only while the CPU load per core and the memory in use are at most `load.cpu` and
+  `load.memory` (0.7) and `load.settle` (90s) after the last start; the others wait in line, and `piggery slot ls`, `ps` and `top` show who
+  holds and who waits. Every role card names the slots. The `android` and `ios` slots also count the
+  emulators and simulators running (a `host` notice when more run than allowed) and shut down the
+  ones a command booted when it ends; ones you booted outside a slot are never touched.
+
 ## v0.15.0 - 2026-12-01
 
 Upgrade: run `piggery restart` (the database moves from schema 23 to 31 at the first start, after a

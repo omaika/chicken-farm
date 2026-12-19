@@ -54,6 +54,9 @@ func (e *env) ps(args []string) error {
 				if n := proto.Notice(r.Outdated); n != "" {
 					fmt.Fprintln(w, n)
 				}
+				if n := proto.SlotsNotice(r.Slots, r.Load); n != "" {
+					fmt.Fprintln(w, n)
+				}
 			}
 		}
 	})
@@ -319,6 +322,7 @@ type psViewDoc struct {
 		Mismatch     bool     `json:"version_mismatch,omitempty"`
 		Outdated     string   `json:"outdated,omitempty"`
 		Update       string   `json:"update,omitempty"` // "v0.7.0 available: piggery update": the daily check found a newer release
+		Slots        string   `json:"slots,omitempty"`  // "slots: android 1/1 (2 waiting)": the machine slots in use
 	} `json:"daemon"`
 }
 
@@ -328,6 +332,7 @@ func viewDoc(r proto.PsResult, stats map[string]view.Stats, now time.Time) psVie
 	d.Daemon.VersionNotes, d.Daemon.Mismatch = view.VersionNotes(r.Version, Version)
 	d.Daemon.Outdated = proto.Notice(r.Outdated)
 	d.Daemon.Update = proto.UpdateNotice(r.Update)
+	d.Daemon.Slots = proto.SlotsNotice(r.Slots, r.Load)
 	d.Notices = view.NoticeRows(r.Notices, now)
 	return d
 }

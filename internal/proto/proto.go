@@ -48,7 +48,89 @@ const (
 	VerbMail         = "mail"          // admin, args core.MailArgs -> core.MailResult (read-only; acks nothing)
 	VerbTasks        = "tasks"         // admin, args core.TasksArgs -> core.TasksResult (read-only)
 	VerbGC           = "gc"            // admin, args core.GCArgs -> core.GCResult (archives under <dir>/archive)
+	// VerbSlotAcquire takes a place in a machine slot (config.yaml slots) for as long as the
+	// connection stays open: no auth (the socket's 0600 is the boundary), args SlotAcquireArgs ->
+	// SlotAcquireResult. Not granted: the connection waits in line, and EventSlot comes when it is.
+	VerbSlotAcquire = "slot.acquire"
+	VerbSlots       = "slots" // no auth, no args -> SlotsResult (read-only)
 )
+
+// SlotAcquireArgs names the slot and who asks, as top and the other waiters see them.
+type SlotAcquireArgs struct {
+	Name        string `json:"name"`
+	Participant string `json:"participant,omitempty"` // PIGGERY_ID of a worker's shell: shown by its name
+	PID         int    `json:"pid"`
+	Cwd         string `json:"cwd,omitempty"`
+}
+
+// SlotAcquireResult says whether the place is the caller's now, and else how many wait before it.
+type SlotAcquireResult struct {
+	Granted bool   `json:"granted"`
+	Ahead   int    `json:"ahead"`
+	Why     string `json:"why,omitempty"` // not granted: why the first in line waits
+	Slot    Slot   `json:"slot"`
+}
+
+// SlotsResult is every slot, by name, and the machine's load with its limits (none: no limits, or
+// a machine whose load piggery cannot read).
+type SlotsResult struct {
+	Slots []Slot       `json:"slots"`
+	Load  *MachineLoad `json:"load,omitempty"`
+}
+
+// MachineLoad is the machine's 1-minute load average per core and the share of memory in use, with
+// the limits over which a slot gives no more than its first place (0: not checked).
+type MachineLoad struct {
+	CPU       float64 `json:"cpu"`
+	Memory    float64 `json:"memory"`
+	MaxCPU    float64 `json:"max_cpu"`
+	MaxMemory float64 `json:"max_memory"`
+}
+
+func (l MachineLoad) String() string {
+	return fmt.Sprintf("cpu %.2f/core, memory %.0f%%", l.CPU, 100*l.Memory)
+}
+
+// Slot is one machine slot: its places, who holds one and who waits, oldest first. Devices is how
+// many of its kind run now (an android or ios slot; -1 for a slot that watches no device).
+type Slot struct {
+	Name    string       `json:"name"`
+	Max     int          `json:"max"`
+	Holders []SlotHolder `json:"holders"`
+	Waiting []SlotHolder `json:"waiting"`
+	Devices int          `json:"devices"`
+}
+
+// SlotHolder is one command in a slot: its participant's name or its pid and directory.
+type SlotHolder struct {
+	Who   string `json:"who"`
+	PID   int    `json:"pid"`
+	Since int64  `json:"since"` // unix ms: when it got its place, or began to wait
+}
+
+// SlotsNotice is `slots: android 1/1 (1 waiting), ios 0/1 · cpu 0.62/core, memory 40%`, or "" when
+// no slot is held or waited for. It is a header line of ps and top.
+func SlotsNotice(slots []Slot, load *MachineLoad) string {
+	var parts []string
+	for _, s := range slots {
+		if len(s.Holders) == 0 && len(s.Waiting) == 0 {
+			continue
+		}
+		p := fmt.Sprintf("%s %d/%d", s.Name, len(s.Holders), s.Max)
+		if len(s.Waiting) > 0 {
+			p += fmt.Sprintf(" (%d waiting)", len(s.Waiting))
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	n := "slots: " + strings.Join(parts, ", ")
+	if load != nil {
+		n += " · " + load.String()
+	}
+	return n
+}
 
 // PsResult is the operator snapshot with the daemon's own pid and start time.
 type PsResult struct {
@@ -63,6 +145,9 @@ type PsResult struct {
 	Update string `json:"update,omitempty"`
 	// Notices are the latest few messages to notify, newest first (what the notify hooks received).
 	Notices []core.NotifyMail `json:"notices,omitempty"`
+	// Slots are the machine slots of config.yaml, in name order; absent when there are none.
+	Slots []Slot       `json:"slots,omitempty"`
+	Load  *MachineLoad `json:"load,omitempty"` // with Slots: the machine's load and its limits
 	core.State
 }
 
@@ -128,6 +213,10 @@ const EventRetire = "retire"
 // EventAbort is pushed to a session an admin aborts (piggery -a abort): its harness cancels
 // the current turn (as Esc); the aborted batch is not acked.
 const EventAbort = "abort"
+
+// EventSlot is pushed to a connection waiting in slot.acquire when its place is free: Ref is the
+// slot's name. The place is held until the connection closes.
+const EventSlot = "slot"
 
 // Push is a server-initiated frame (no ID), interleaved with responses on an identified connection.
 type Push struct {

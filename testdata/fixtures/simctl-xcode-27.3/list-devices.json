@@ -1,0 +1,67 @@
+{
+  "devices": {
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4": [
+      {
+        "dataPath": "/Users/me/Library/Developer/CoreSimulator/Devices/66873408-9ACB-4A6C-8DB1-1DA11A32028B/data",
+        "dataPathSize": 5365559296,
+        "logPath": "/Users/me/Library/Logs/CoreSimulator/66873408-9ACB-4A6C-8DB1-1DA11A32028B",
+        "udid": "66873408-9ACB-4A6C-8DB1-1DA11A32028B",
+        "lastUsedAt": "2026-12-18T08:31:46Z",
+        "isAvailable": true,
+        "logPathSize": 528384,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo",
+        "state": "Shutdown",
+        "name": "iPhone Duo"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+      {
+        "availabilityError": "runtime profile not found using \u201cSystem\u201d match policy",
+        "dataPath": "/Users/me/Library/Developer/CoreSimulator/Devices/C680721D-5AD4-498F-B5C2-CAE7AE4DF0A9/data",
+        "dataPathSize": 18337792,
+        "logPath": "/Users/me/Library/Logs/CoreSimulator/C680721D-5AD4-498F-B5C2-CAE7AE4DF0A9",
+        "udid": "C680721D-5AD4-498F-B5C2-CAE7AE4DF0A9",
+        "isAvailable": false,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+        "state": "Shutdown",
+        "name": "iPhone 17 Pro"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [
+      {
+        "dataPath": "/Users/me/Library/Developer/CoreSimulator/Devices/DEE1A5BE-6F1F-4A24-AB0F-F438C6EBE294/data",
+        "dataPathSize": 3808632832,
+        "logPath": "/Users/me/Library/Logs/CoreSimulator/DEE1A5BE-6F1F-4A24-AB0F-F438C6EBE294",
+        "udid": "DEE1A5BE-6F1F-4A24-AB0F-F438C6EBE294",
+        "lastUsedAt": "2026-12-18T23:14:33Z",
+        "isAvailable": true,
+        "logPathSize": 409600,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro",
+        "state": "Booted",
+        "name": "iPhone 18 Pro"
+      },
+      {
+        "dataPath": "/Users/me/Library/Developer/CoreSimulator/Devices/C2FE4F6F-E955-4F35-8FAE-2E2D2C4FCB6E/data",
+        "dataPathSize": 2545938432,
+        "logPath": "/Users/me/Library/Logs/CoreSimulator/C2FE4F6F-E955-4F35-8FAE-2E2D2C4FCB6E",
+        "udid": "C2FE4F6F-E955-4F35-8FAE-2E2D2C4FCB6E",
+        "lastUsedAt": "2026-12-18T09:13:35Z",
+        "isAvailable": true,
+        "logPathSize": 397312,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+        "state": "Shutdown",
+        "name": "iPhone 17"
+      },
+      {
+        "dataPath": "/Users/me/Library/Developer/CoreSimulator/Devices/DC54E058-6618-4E6E-9337-8CA554270627/data",
+        "dataPathSize": 18337792,
+        "logPath": "/Users/me/Library/Logs/CoreSimulator/DC54E058-6618-4E6E-9337-8CA554270627",
+        "udid": "DC54E058-6618-4E6E-9337-8CA554270627",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M4",
+        "state": "Shutdown",
+        "name": "iPad Air 11-inch (M4)"
+      }
+    ]
+  }
+}

@@ -25,9 +25,20 @@ import (
 // startServer runs a daemon in a short temp dir (unix socket paths are length-limited on macOS).
 func startServer(t *testing.T) string {
 	t.Helper()
+	return startServerWith(t, "")
+}
+
+// startServerWith is startServer with config.yaml written first (none for "").
+func startServerWith(t *testing.T, config string) string {
+	t.Helper()
 	dir, err := os.MkdirTemp(shortTemp(), "pg")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if config != "" {
+		if err := os.WriteFile(server.ConfigPath(dir), []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

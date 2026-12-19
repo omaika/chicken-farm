@@ -1,0 +1,4 @@
+ 3660  3547 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer) --type=renderer --user-data-dir=/Users/me/Library/Application Support/Claude --standard-schemes=cowork-artifact,cowork-file,claude-media,claude-simulator,app
+14211 14209 /Users/me/Library/Android/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless -avd dupless_api30 -no-window -no-audio -no-boot-anim -read-only -no-snapshot
+14218     1 /Users/me/Library/Android/sdk/emulator/crashpad_handler --no-rate-limit --monitor-pid=14211 --database=/tmp/android-me/emu-crash-37.2.13.db --url=https://clients2.google.com/cr/report --annotation=prod=AndroidEmulator --annotation=ver=37.2.13-16740729 --handshake-fd=4
+14233 14211 /Users/me/Library/Android/sdk/emulator/netsimd --host-dns=192.168.1.1,fd00:db80::1

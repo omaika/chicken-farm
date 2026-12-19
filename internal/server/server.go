@@ -76,6 +76,7 @@ type server struct {
 	latest       func(context.Context) (string, error) // Config.Latest, for the daily update check
 	updateAt     time.Time                             // when it last asked (read from the cache at the first tick); tick only
 	settings     Settings                              // config.yaml
+	slots        *slots                                // the machine slots of config.yaml
 	startedAt    time.Time
 	stop         context.CancelFunc // the normal shutdown (as SIGINT/SIGTERM), for the stop verb
 
@@ -151,6 +152,15 @@ func Run(ctx context.Context, cfg Config) error {
 	defer db.Close()
 
 	s := &server{adminToken: token, log: log, dir: cfg.Dir, version: cfg.Version, integrations: cfg.Integrations, latest: cfg.Latest, settings: settings, startedAt: time.Now(), stop: stop, conns: map[*conn]struct{}{}, runs: map[string]string{}}
+	var gate *loadGate
+	if settings.LoadCPU > 0 || settings.LoadMemory > 0 || settings.LoadSettle > 0 {
+		gate = &loadGate{measure: measureLoad, cpu: settings.LoadCPU, memory: settings.LoadMemory, settle: settings.LoadSettle}
+	}
+	s.slots = newSlots(settings.Slots, deviceKinds(), gate, func(body string) {
+		if err := s.eng.HostNotice(context.Background(), body); err != nil {
+			s.log.Warn("slot notice", "err", err)
+		}
+	}, log.Warn)
 	opts := local.Options{OnExit: func(participantID, runID string, e core.Exit) {
 		// Every worker exit is recorded: one that ends on its own, and the ones StopAll ends
 		// while the daemon shuts down (so not the request/daemon ctx). Idempotent after Stop.
@@ -232,7 +242,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	s.eng = core.New(db, append(runtimes, core.WithNotify(s.wake),
 		core.WithDefaultHarness(settings.Harness), core.WithAllowedRoots(settings.AllowedRoots),
-		core.WithSharedPrompts(promptsFor(s.dir, settings.Prompts, func(m string) { s.log.Warn("shared prompts", "problem", m) })), core.WithNotifySink(s.notifyHook),
+		core.WithSharedPrompts(cardText(promptsFor(s.dir, settings.Prompts, func(m string) { s.log.Warn("shared prompts", "problem", m) }), slotCard(settings.Slots))), core.WithNotifySink(s.notifyHook),
 		core.WithTemplates(func(name, _ string) (string, error) { return manifests.Resolve(name, s.dir) }),
 		core.WithSkillFiles(func(template, name string) (string, string, bool) {
 			file, desc, ok := manifests.FindSkill(s.dir, template, name)
@@ -269,6 +279,16 @@ func Run(ctx context.Context, cfg Config) error {
 	go s.autoGC(ctx) // after reconcile, now and then every day
 	s.wg.Add(1)
 	go s.autoAudit(ctx) // problems in open teams, told once as notices
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.slots.watch(ctx) // the devices of the android and ios slots
+	}()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.slots.retry(ctx) // places the load allows for the commands in line
+	}()
 
 	go func() {
 		<-ctx.Done()
@@ -362,6 +382,7 @@ func (s *server) serveConn(ctx context.Context, c *conn) {
 // while the daemon itself is stopping: the sessions are still alive and will reconnect (recovery).
 func (s *server) closeConn(ctx context.Context, c *conn) {
 	c.nc.Close()
+	s.slots.drop(context.Background(), c) // its place, if it held one: given back even while stopping
 	s.mu.Lock()
 	delete(s.conns, c)
 	caller, others := c.caller, false
@@ -466,6 +487,33 @@ func (s *server) handle(ctx context.Context, cn *conn, req proto.Request) proto.
 			}
 			return r, err
 		})
+	case proto.VerbSlotAcquire:
+		// No token, as join.auto: any shell of this user may wait for a place.
+		return call(req, func(a proto.SlotAcquireArgs) (any, error) {
+			who := fmt.Sprintf("pid %d", a.PID)
+			if a.Cwd != "" {
+				who += " in " + a.Cwd
+			}
+			if a.Participant != "" {
+				if l, err := s.eng.Labels(ctx, core.LabelsArgs{IDs: []string{a.Participant}}); err == nil && l[a.Participant] != "" {
+					who = l[a.Participant]
+				}
+			}
+			grant := func() {
+				if err := cn.write(proto.Push{Event: proto.EventSlot, Ref: a.Name}, pushTimeout); err != nil {
+					s.log.Warn("push", "event", proto.EventSlot, "slot", a.Name, "err", err)
+				}
+			}
+			r, ok := s.slots.acquire(ctx, a.Name, cn, who, a.PID, grant)
+			if !ok {
+				return nil, &core.Error{Code: core.CodeNotFound, Message: fmt.Sprintf("no slot %q in %s", a.Name, ConfigPath(s.dir))}
+			}
+			return r, nil
+		})
+	case proto.VerbSlots:
+		return call(req, func(struct{}) (any, error) {
+			return proto.SlotsResult{Slots: s.slots.list(), Load: s.slots.load()}, nil
+		})
 	case proto.VerbTeamUp, proto.VerbJoin, proto.VerbLog, proto.VerbRelease,
 		proto.VerbWhy, proto.VerbDoctor, proto.VerbLabels, proto.VerbTeamDown, proto.VerbTeamMigrate, proto.VerbGC, proto.VerbPs, proto.VerbTail, proto.VerbShutdown, proto.VerbAbort, proto.VerbKill, proto.VerbResume, proto.VerbRetry, proto.VerbModel, proto.VerbModels, proto.VerbMail, proto.VerbTasks:
 		if !s.isAdmin(req.AdminToken) {
@@ -497,6 +545,10 @@ func (s *server) handle(ctx context.Context, cn *conn, req proto.Request) proto.
 				}
 				r.Update = UpdateAvailable(s.dir, s.settings, s.version)
 				r.Notices, _ = s.eng.Notices(ctx, noticesShown)
+				if r.Slots = s.slots.list(); len(r.Slots) == 0 {
+					r.Slots = nil
+				}
+				r.Load = s.slots.load()
 				return r, err
 			})
 		case proto.VerbShutdown:

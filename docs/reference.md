@@ -33,6 +33,8 @@ you (admin, read from `~/.piggery/admin.token`) and start the daemon if it is no
 | `retry <worker> [--team T]` | Tell a worker whose turn stopped on an error its harness gave up on (a network or provider outage) to go on: it gets one engine mail, `Continue.`, kind `retry`, in the same session. A stopped worker is resumed first, under the limits of `resume`; a worker in a turn is refused |
 | `model <worker> [<provider/model>] [--thinking L] [--team T]` | Change a worker's model or thinking level now, or at its resume |
 | `release <msg_id>` | Deliver a message held by a limit |
+| `slot run <slot> -- <command> [args]` | Run a command once a place in a machine slot (`slots` in `config.yaml`) is free, and give the place back when it ends. It waits in line, oldest first, saying on stderr how many are ahead, why (places held, the machine settling, CPU or memory over `load.*`) and who holds the places; it runs the command with this terminal and exits with the command's code (128+N for a signal N). A slot `config.yaml` does not have runs the command at once, with a warning. A place ends with the command's connection, so a `slot run` that is killed frees its place. No admin token: an agent's shell runs it as is |
+| `slot ls` | The machine's load and its limits, then each slot: places held of the most, the devices of its kind running (android, ios), who holds a place and who waits, and since when |
 | `why <from> <to> [--team T]` | Every gate check for a send; nothing is sent |
 | `gc --closed-before D [--dry-run]` | Archive, verify and delete closed teams and gone solo sessions; one whose mail to someone outside it is still unread is kept until it is read. Also cuts the run logs of workers gone over 7 days in open teams (and gone solos) to their last run's final 1000 records / 5 MB (`run logs trimmed: N workers, X freed`); `top` shows the same context and turns for them after. A worker with a log written in the last hour runs again and is left alone |
 | `archive show <file> [--table T]` | Print a gc archive (local, no daemon) |
@@ -43,7 +45,9 @@ you (admin, read from `~/.piggery/admin.token`) and start the daemon if it is no
 | `update [--check] [--force]` | Install the latest release in place; `--force` for a build from source (`dev`, `dev-<sha>`); `--check` prints the current and latest versions and `vX available` when a newer one is out |
 
 `ps` and `top` show a line such as `outdated: codex (v0 < v1): piggery setup --outdated` in their header
-when a claude, codex or paseo install is outdated (`ps --json` has the same list as `outdated`).
+when a claude, codex or paseo install is outdated (`ps --json` has the same list as `outdated`), and
+`slots: android 1/3 (2 waiting) · cpu 0.62/core, memory 40%` while a machine slot is held or waited
+for (`ps --json`: `slots`, `load`).
 
 Flags on every command: `-a/--admin`, `--json` (raw JSON result), `--no-start` (fail instead of
 starting the daemon), `-h/--help`; `-v/--version` on `piggery`. In a shell where `PIGGERY_ID` and
@@ -72,6 +76,10 @@ Environment: `PIGGERY_DISABLED=1` makes an adapter inert (a session that must no
 | `update.check` | `true` | Once a day the daemon asks GitHub `releases/latest` (the call `update --check` makes) and keeps the tag in `cache/update.json`; while a newer release exists `top`, `ps --view` (`daemon.update`), `setup` and `update --check` say `vX available: piggery update`. Nothing is installed. A build from source (`dev`, `dev-<sha>`) never asks, a failed call is silent and tried again the next day; `false` turns it off (the daemon reads it at its start) |
 | `spawn.allowed_roots` | `[]` | Absolute directories outside a team's root where a worker may be placed with a `cwd` (the root and its repo's git worktrees always may) |
 | `spawn.refused_commands` | `[paseo]` | Commands a worker's shell must not start. Each is a command in `~/.piggery/bin`, first on every worker's `PATH`, that says why and fails; a Claude worker's settings also deny it (`Bash(<cmd>)`, `Bash(<cmd> *)`, and through `npx`/`bunx`), which holds even when your shell profile puts the real one first again. `paseo` is refused because it starts agents outside piggery's limits and routing. A guard against mistakes, not a wall: an absolute path still runs it. `[]` refuses nothing |
+| `slots` | `{}` | Machine slots, by name, each with the most commands that may hold a place at once: `{android: 3, ios: 3, e2e: 4}`. A command takes a place with `slot run`; the others wait. The first place of a slot is always given; a further one only as `load.*` allows. Every role card (and a solo's) names the slots and says to run heavy work inside one. A slot named `android` or `ios` also watches the Android emulators (`qemu-system-*` processes, where `ps` runs) or iOS simulators booted or booting (`xcrun simctl`, macOS) every 30 s: more running than its places is one notice of kind `host` (again only after the count went back within it), and one first seen while the slot was held is shut down (SIGTERM, `simctl shutdown`) when the last command that held a place since it appeared ends. One that ran before, or was booted while nobody held the slot, is never touched |
+| `load.cpu` | `0.7` | A slot gives more than its first place only while the 1-minute load average divided by the core count is at most this (`vm.loadavg` on macOS, `/proc/loadavg` on Linux; not read on Windows, where a slot gives all its places); `off`: not checked |
+| `load.memory` | `0.7` | The same for the share of memory in use (macOS: `kern.memorystatus_level`, the free share `memory_pressure` prints; Linux: `1 - MemAvailable/MemTotal`) |
+| `load.settle` | `90s` | A slot gives a further place only this long after the last place given in any slot, so the load shows the work just started (an emulator's boot, the 1-minute average) before more starts; `off`: no wait. A command in line is checked again every 5 s; a place held is never taken back |
 | `prompts` | `[]` | Your files by role: a list of `{file, roles}`; `file` is relative to `~/.piggery` or absolute; `roles` are `<role>`, `<template>/<role>`, `<template>/*` (every role of that template), `*` (every role of every template, and solo) or `solo`; a file several entries name is added once. The list needs a restart; a file is read at each session start. A bad entry is skipped with a line in `serve.log` |
 
 ## harness/<harness>.json
@@ -203,6 +211,7 @@ file) is not run; `piggery check` warns about it. `setup notify` writes and list
 | `failed` | the gate's turn on team mail failed: that mail waits for new mail to be given again |
 | `gate_lost` | a team has no live member left (its mail and workers wait for the next gate) |
 | `watch` | a timer escalated to `notify`: a member's incident (idle with a task, unanswered mail, too many reworks…) outlasted the notice to its team |
+| `host` | more Android emulators or iOS simulators run than the `android` or `ios` slot allows (`slots` in `config.yaml`); no team, no gate; once until the count is back within the slot |
 | `audit` | the daemon's audit (every `audit.every`, 30 min by default, first 2 min after start; the problem checks of `piggery audit`) found a problem in an open team; each problem once, also across restarts |
 
 Only the engine writes to `notify`: an agent's send to it is refused, and a `to: notify` routing

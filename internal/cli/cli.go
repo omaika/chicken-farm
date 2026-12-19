@@ -37,6 +37,7 @@ type env struct {
 	// callers that poll, e.g. the Paseo plugin: they must not bring back a stopped daemon).
 	noStart bool
 	stdout  io.Writer
+	stderr  io.Writer      // what a command says beside its output (slot run: its wait)
 	cur     *cobra.Command // the command being run (its usage follows a usage error)
 }
 

@@ -179,3 +179,9 @@ func templateRoles(dir string) (map[string][]string, error) {
 	}
 	return out, nil
 }
+
+// cardText is the resolver for core.WithSharedPrompts: the Human's shared prompts for the role,
+// then extra, the same for every card.
+func cardText(shared func(template, role string) string, extra string) func(template, role string) string {
+	return func(template, role string) string { return shared(template, role) + extra }
+}

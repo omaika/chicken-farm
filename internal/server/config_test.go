@@ -123,6 +123,8 @@ func TestBadConfigStopsTheDaemon(t *testing.T) {
 		"gc: {closed_after: 2 weeks}\n": "gc.closed_after",
 		"gc: {keep: 30d}\n":             "keep",
 		"audit: {every: 10s}\n":         "audit.every",
+		"slots: {android: 0}\n":         "slots.android",
+		"load: {cpu: 0}\n":              "load.cpu",
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(ConfigPath(dir), []byte(conf), 0o600); err != nil {
@@ -182,7 +184,7 @@ func TestDefaultConfigHasEveryKey(t *testing.T) {
 	var walk func(m map[string]any, prefix string)
 	walk = func(m map[string]any, prefix string) {
 		for k, v := range m {
-			if sub, ok := v.(map[string]any); ok {
+			if sub, ok := v.(map[string]any); ok && len(sub) > 0 { // an empty map is a key's value (slots: {})
 				walk(sub, prefix+k+".")
 			} else {
 				got = append(got, prefix+k)
@@ -223,7 +225,7 @@ func TestEnsureConfigKeepsTheUsers(t *testing.T) {
 	if err != nil || set.GCClosedAfter != 7*24*time.Hour || set.GCArchiveKeep != defaultSettings().GCArchiveKeep {
 		t.Fatalf("after adding %v: %+v, %v\n%s", added, set, err, b)
 	}
-	if !slices.Equal(added, []string{"harness", "gc.archive_keep", "audit.every", "display.columns", "spawn.allowed_roots", "spawn.refused_commands", "update.check", "prompts"}) || !strings.Contains(string(b), "    archive_keep: 30d") {
+	if !slices.Equal(added, []string{"harness", "gc.archive_keep", "audit.every", "display.columns", "spawn.allowed_roots", "spawn.refused_commands", "update.check", "slots", "load.cpu", "load.memory", "load.settle", "prompts"}) || !strings.Contains(string(b), "    archive_keep: 30d") {
 		t.Fatalf("added %v:\n%s", added, b)
 	}
 	if again, _, _ := EnsureConfig(dir); again != nil {

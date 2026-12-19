@@ -42,7 +42,7 @@ const (
 
 // Main runs one CLI command against the daemon in dir and returns the exit code.
 func Main(dir string, args []string, stdout, stderr io.Writer) int {
-	e := &env{dir: dir, stdout: stdout}
+	e := &env{dir: dir, stdout: stdout, stderr: stderr}
 	root := e.root()
 	root.SetArgs(args)
 	root.SetOut(stdout)
@@ -55,6 +55,10 @@ func Main(dir string, args []string, stdout, stderr io.Writer) int {
 		return 0
 	case errors.Is(err, errFindings):
 		return 1
+	case errors.As(err, new(exitCode)):
+		var code exitCode
+		errors.As(err, &code)
+		return int(code)
 	case errors.As(err, new(*core.Error)):
 		return 1
 	case errors.Is(err, errUsage) || e.cur == nil:
@@ -69,7 +73,7 @@ func Main(dir string, args []string, stdout, stderr io.Writer) int {
 func (e *env) printError(w io.Writer, st fang.Styles, err error) {
 	var ce *core.Error
 	switch {
-	case errors.Is(err, errFindings):
+	case errors.Is(err, errFindings), errors.As(err, new(exitCode)):
 		return
 	case errors.As(err, &ce) && e.json:
 		b, _ := json.Marshal(ce)
@@ -153,6 +157,12 @@ func (e *env) root() *cobra.Command {
 			"piggery secret set claude-oauth\nprintf %s \"$TOKEN\" | piggery secret set claude-oauth", authLocal, e.secretSet),
 		e.cmd("rm <name>", "Remove a secret from the OS keyring", "",
 			"piggery secret rm claude-oauth", authLocal, e.secretRm))
+	slot := &cobra.Command{Use: "slot", Short: "Machine slots: heavy work (emulators, simulators, e2e runs) a few at a time across every team", GroupID: grpWatch}
+	slot.AddCommand(
+		e.cmd("run <slot> -- <command> [args]", "Run a command once a place in the slot is free (it waits its turn); the place is given back when it ends", "",
+			"piggery slot run android -- flutter test integration_test\npiggery slot run e2e -- npm run test:e2e", authLocal, e.slotRun),
+		e.cmd("ls", "Each slot: its places, who holds one and who waits, and the devices running", "",
+			"piggery slot ls", authLocal, e.slotList))
 	archive := &cobra.Command{Use: "archive", Short: "Read a gc archive", GroupID: grpMaintain}
 	archive.AddCommand(e.cmd("show <file> [--table T]", "Print a gc archive (local, no daemon)", "",
 		"piggery archive show ~/.piggery/archive/demo-1790000000.jsonl --table messages", authLocal, e.archiveShow))
@@ -168,7 +178,7 @@ func (e *env) root() *cobra.Command {
 				fmt.Fprint(e.stdout, skillsMD)
 				return nil
 			}),
-		team, template, secret,
+		team, template, secret, slot,
 		e.cmd("ps [--json|--view|--status working,waiting]", "Daemon, teams, members, solos and pending mail, once", grpWatch,
 			"piggery ps\npiggery ps --status working,waiting", authAdmin, e.ps),
 		e.cmd("top", "The same, live, with the latest events and a worker's tail", grpWatch,
@@ -276,7 +286,11 @@ func (e *env) cmd(use, short, group, example string, a auth, run func([]string) 
 		DisableFlagParsing:    true,
 		DisableFlagsInUseLine: true,
 		RunE: func(c *cobra.Command, args []string) error {
-			if slices.Contains(args, "-h") || slices.Contains(args, "--help") {
+			flagArgs := args // after "--" are a command's own (slot run)
+			if i := slices.Index(args, "--"); i >= 0 {
+				flagArgs = args[:i]
+			}
+			if slices.Contains(flagArgs, "-h") || slices.Contains(flagArgs, "--help") {
 				return c.Help()
 			}
 			e.cur = c

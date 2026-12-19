@@ -32,7 +32,27 @@ const (
 	noticeGateLost = "gate_lost" // the team has no live member (leave.go)
 	noticeWatch    = "watch"     // a watch rule escalated to notify (watch.go)
 	noticeAudit    = "audit"     // the daemon's audit found a problem in a team (AuditNotice)
+	noticeHost     = "host"      // the daemon saw the machine over a limit of its settings (HostNotice)
 )
+
+// HostNotice tells the Human what the daemon saw on the machine itself, outside any team (more
+// devices running than a slot of config.yaml allows): a notice of kind host with body, no team.
+// The caller decides when to tell; each call writes one.
+func (e *Engine) HostNotice(ctx context.Context, body string) error {
+	id := ""
+	err := e.inTx(ctx, func(t *txn) error {
+		id = newID(t.now)
+		if _, err := t.insertMessage(id, "", "", AddrEngine, AddrNotify, noticeHost, "", "", "", body); err != nil {
+			return err
+		}
+		return t.event(evt{typ: "notice", ref: id, payload: map[string]any{"kind": noticeHost, "to": AddrNotify}})
+	})
+	if err != nil {
+		return err
+	}
+	e.notifyHookAfterCommit(id)
+	return nil
+}
 
 // AuditNotice tells the Human one problem the daemon's audit found in team (its id): a notice of
 // kind audit with body, written once per key. The audit runs again and again, so a key already

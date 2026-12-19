@@ -86,6 +86,20 @@ switches from its next turn and keeps its context; a stopped one gets it when re
 model as the worker's harness does (pi and omp: `provider/model`); a model or level the harness does
 not run is refused and nothing changes. Tell the Human what `ps` shows after.
 
+## Heavy work on a shared machine
+
+When your card lists machine slots, run each heavy job inside its slot, from start to end, as one
+command; it waits its turn, then runs:
+
+```sh
+piggery slot run android -- sh -c 'flutter emulators --launch Pixel_7 && flutter test integration_test'
+piggery slot run e2e -- npm run test:e2e
+piggery slot ls                                 # who holds a place, who waits
+```
+
+An emulator or simulator booted inside `android` or `ios` is shut down when the command ends. Run a
+long wait in the background. Without a slot in your card, nothing limits it.
+
 ## Writing a template (when the Human asks)
 
 A template is `~/.piggery/templates/<name>/manifest.yaml` plus the prompt files it names,

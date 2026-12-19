@@ -307,6 +307,29 @@ Remove a column to hide it; the name is always shown.
 **How long history stays.** `gc.closed_after: 30d` (or `36h`; `off` keeps closed teams forever) and
 `gc.archive_keep: off`.
 
+**Keep the machine from overloading** (emulators, simulators, end-to-end runs from several teams
+at once). Give each kind of heavy work a slot with the most that may run at once:
+
+```yaml
+# config.yaml (then piggery restart)
+slots: {android: 3, ios: 3, e2e: 4}
+load: {cpu: 0.7, memory: 0.7, settle: 90s}   # the defaults
+```
+
+How many run follows the machine's load: a slot always runs one; a second starts only while the
+CPU (load average per core) and the memory in use are at most 0.7, and 90 s after the last start, so
+the load shows what just started before more does. Nothing running is stopped. A slot written as
+`e2e: 1` is a fixed one; `load: {cpu: off, memory: off, settle: off}` makes every slot fixed.
+
+Every agent's card then says to run such work as one command inside its slot:
+`piggery slot run android -- flutter test integration_test -d emulator-5554`, `piggery slot run e2e
+-- npm run test:e2e`. A command waits in line until there is a place; `piggery slot ls` and the
+header of `top` show the load, who holds a place and who waits. For `android` and `ios`, an emulator or
+simulator booted inside the command is shut down when it ends, and the daemon tells you (a `host`
+notice) when more devices run than the slot allows, for one started outside a slot. Yours, booted
+while no command held the slot, is never touched. A slot is a promise the agents keep, not a wall:
+a command run without `slot run` is only seen when it boots a device.
+
 **Audit only by hand.** `audit: {every: off}` stops the daemon's periodic audit and its `audit`
 notices; `piggery audit` still runs when you ask. A slower pace: `every: 2h`.
 

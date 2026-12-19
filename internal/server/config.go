@@ -42,6 +42,13 @@ type Settings struct {
 	// the daemon logs them; a mistake there never stops it.
 	Prompts  []PromptEntry
 	Warnings []string
+	// Slots are the machine slots by name, each with its most places (slots.go).
+	Slots map[string]int
+	// LoadCPU (1-minute load average per core) and LoadMemory (share of RAM in use) are the limits
+	// over which a slot gives no more than its first place; 0: not checked. LoadSettle is the least
+	// time between two places given.
+	LoadCPU, LoadMemory float64
+	LoadSettle          time.Duration
 }
 
 // DisplayColumns are the columns top and ps can show after the name, in their default order. A
@@ -54,7 +61,8 @@ const gcEvery = 24 * time.Hour
 // defaultSettings are the settings with no config file, and the values setup writes.
 func defaultSettings() Settings {
 	return Settings{GCClosedAfter: 14 * 24 * time.Hour, GCArchiveKeep: 30 * 24 * time.Hour, AuditEvery: 30 * time.Minute, Harness: local.Harness, UpdateCheck: true,
-		Columns: slices.Clone(DisplayColumns), AllowedRoots: []string{}, RefusedCommands: []string{"paseo"}, Prompts: []PromptEntry{}}
+		Columns: slices.Clone(DisplayColumns), AllowedRoots: []string{}, RefusedCommands: []string{"paseo"}, Prompts: []PromptEntry{}, Slots: map[string]int{},
+		LoadCPU: 0.7, LoadMemory: 0.7, LoadSettle: 90 * time.Second}
 }
 
 // configFile is the settings file's keys (every key LoadSettings takes).
@@ -77,7 +85,13 @@ type configFile struct {
 	Update struct {
 		Check *bool `yaml:"check"`
 	} `yaml:"update"`
-	Prompts []PromptEntry `yaml:"prompts"`
+	Prompts []PromptEntry  `yaml:"prompts"`
+	Slots   map[string]int `yaml:"slots"`
+	Load    struct {
+		CPU    *string `yaml:"cpu"`
+		Memory *string `yaml:"memory"`
+		Settle *string `yaml:"settle"`
+	} `yaml:"load"`
 }
 
 // LoadSettings reads ConfigPath(dir); a missing file gives the defaults. An unknown key or a
@@ -143,6 +157,36 @@ func LoadSettings(dir string) (Settings, error) {
 	if raw.Update.Check != nil {
 		set.UpdateCheck = *raw.Update.Check
 	}
+	for name, n := range raw.Slots {
+		if name == "" || strings.ContainsAny(name, " \t/\\") || strings.HasPrefix(name, "-") {
+			return set, fmt.Errorf("%s: slots: %q: want a name without spaces or slashes", ConfigPath(dir), name)
+		}
+		if n < 1 {
+			return set, fmt.Errorf("%s: slots.%s: %d: want how many at once, at least 1", ConfigPath(dir), name, n)
+		}
+		set.Slots[name] = n
+	}
+	for _, f := range []struct {
+		key string
+		val *string
+		dst *float64
+	}{{"load.cpu", raw.Load.CPU, &set.LoadCPU}, {"load.memory", raw.Load.Memory, &set.LoadMemory}} {
+		if f.val == nil {
+			continue
+		}
+		v, err := parseLimit(*f.val)
+		if err != nil {
+			return set, fmt.Errorf("%s: %s: %q: %v", ConfigPath(dir), f.key, *f.val, err)
+		}
+		*f.dst = v
+	}
+	if v := raw.Load.Settle; v != nil {
+		d, err := parseRetention(*v)
+		if err != nil {
+			return set, fmt.Errorf("%s: load.settle: %q: want a duration like 90s or 2m, or off", ConfigPath(dir), *v)
+		}
+		set.LoadSettle = d
+	}
 	if raw.Prompts != nil {
 		kept, warns := checkPromptShape(ConfigPath(dir), raw.Prompts)
 		set.Prompts, set.Warnings = append([]PromptEntry{}, kept...), warns
@@ -183,6 +227,10 @@ func configKeys() []configKey {
 		{"spawn.refused_commands", "[" + strings.Join(d.RefusedCommands, ", ") + "]",
 			"commands a worker's shell must not start: each is a failing command first on its PATH, and a deny rule for a Claude worker (paseo: agents only piggery starts); a guard against mistakes, not a wall"},
 		{"update.check", "true", "ask GitHub once a day whether a newer piggery release is out, and say so in top, setup and update --check; nothing is installed (a dev build never asks)"},
+		{"slots", "{}", "machine slots for heavy work across every team: {android: 3, ios: 3, e2e: 4} lets up to that many commands run at once, as the load allows (load), each as `piggery slot run <slot> -- <cmd>`, the others wait; android and ios also count the emulators and simulators running, tell you when more run, and shut down the ones a command booted when it ends"},
+		{"load.cpu", strconv.FormatFloat(d.LoadCPU, 'g', -1, 64), "a slot gives more than its first place only while the 1-minute load average per core is at most this, or off"},
+		{"load.memory", strconv.FormatFloat(d.LoadMemory, 'g', -1, 64), "a slot gives more than its first place only while the share of memory in use is at most this, or off"},
+		{"load.settle", formatRetention(d.LoadSettle), "a slot gives a further place only this long after the last place given in any slot: the time new work takes to show in the load (90s, 2m, or off)"},
 		{"prompts", "[]", "your prompt files by role, added to those roles' cards: - {file: rules/code.md, roles: [peer, solo, slp/supervisor]} (file: relative to this directory or absolute; the file is read at each session start, the list needs a restart)"},
 	}
 }
@@ -355,6 +403,19 @@ func formatRetention(d time.Duration) string {
 		s = strings.TrimSuffix(s, "0m")
 	}
 	return s
+}
+
+// parseLimit is a load limit: a number above 0 (0.7; 1.5 for a load average over the core count),
+// or `off` (0).
+func parseLimit(s string) (float64, error) {
+	if s == "off" {
+		return 0, nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v <= 0 {
+		return 0, fmt.Errorf("want a number above 0 like 0.7, or off")
+	}
+	return v, nil
 }
 
 // parseRetention is `off` (0), `<n>d`, or a positive Go duration (`36h`).

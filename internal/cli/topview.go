@@ -413,6 +413,9 @@ func (m *topModel) header(now time.Time) string {
 	if n := proto.UpdateNotice(m.ps.Update); n != "" { // the daily update check found a newer release
 		head += " " + pill(n, colWarning, colInk)
 	}
+	if n := proto.SlotsNotice(m.ps.Slots, m.ps.Load); n != "" { // the machine slots in use
+		head += " " + pill(n, colSurface, colMuted)
+	}
 	return head
 }
 
