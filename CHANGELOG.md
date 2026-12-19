@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix: `piggery mcp` under a Codex session started from a Claude Code session's shell no longer
+  takes that Claude session's id (`CLAUDE_CODE_SESSION_ID`) as its own; two such sessions became one
+  participant.
 - Built with Go 1.26.12, which fixes vulnerabilities in `net/http` (GO-2026-7049, GO-2026-7051,
   GO-2026-7052) that affect Go 1.26.11.
 - New (this fork): machine slots keep several teams from overloading the machine at once. `slots:
