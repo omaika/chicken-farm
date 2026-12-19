@@ -139,9 +139,20 @@ func TestMCP(t *testing.T) {
 				return
 			}
 			accepted.Add(1)
-			b, _ := io.ReadAll(c)
+			// Claude's inbox reads lines: the nudge is an auth line and a message line. Reading to
+			// EOF would also test when the writer's close reaches this end, which on Windows' unix
+			// sockets came too late for the wait below now and then.
+			var b strings.Builder
+			for r, n := bufio.NewReader(c), 0; n < 2; n++ {
+				line, err := r.ReadString('\n')
+				b.WriteString(line)
+				if err != nil {
+					break
+				}
+			}
+			c.Close()
 			read.Add(1)
-			nudges <- string(b)
+			nudges <- b.String()
 		}
 	}()
 
