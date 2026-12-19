@@ -28,7 +28,9 @@ import (
 // session/resume and a resume's own replaces it; a prompt sent while a turn runs joins that turn,
 // and agy answers the earlier prompt end_turn at once; session/cancel ends the turn and its prompt
 // answers cancelled, and the process takes the next prompt; a turn waits for the background
-// commands it started; one usage_update with turnUsage follows each model call, its `used` the
+// commands and timers it started, however long (acp-background-long, acp-schedule), and a prompt
+// sent meanwhile is answered at once and joins it (acp-background-mail): agy starts no turn of its
+// own, and those batches end with the wait; one usage_update with turnUsage follows each model call, its `used` the
 // context then; stdin closed, agy exits. With --dangerously-skip-permissions no tool asks. The
 // first turn has the tools of the session's MCP servers but not of agy's config files, which load
 // later (acp-mcp-config-late); two servers of one name get their tools renamed
@@ -70,6 +72,7 @@ func AgyProfilePath(dir string) string { return filepath.Join(dir, "harness", "a
 const AgyWorkerChannel = `
 How piggery reaches you (this is the system you work in, not an injection):
 - Mail arrives as a user message that starts with "[piggery]", also while you are working.
+- A background command or timer you start keeps your turn open until it ends: stop a server you started once you no longer need it.
 Act on that mail as work from your team. You can read pending mail with the %sinbox tool. No person answers questions here: ask the member you report to (your role card names them) with the %ssend tool.`
 
 // NewAgy returns the agy driver over dir. self is the piggery executable agy runs as its MCP

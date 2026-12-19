@@ -264,7 +264,17 @@ func TestAgyStartDeliverAbort(t *testing.T) {
 // text with the context of its model call, the tools with their arguments and results, one
 // turn_end per model call and one agent_end per turn; a permission prompt is refused.
 func TestAgyStandardRecords(t *testing.T) {
-	replay := func(name string) (ended []string, std []map[string]any, replies []string) {
+	count := func(std []map[string]any, typ string) int {
+		n := 0
+		for _, m := range std {
+			if m["type"] == typ {
+				n++
+			}
+		}
+		return n
+	}
+	// replay also gives, for each batch end, how many tools had ended by then.
+	replay := func(name string) (ended []string, std []map[string]any, replies []string, toolsBefore []int) {
 		w := &worker{}
 		run := &agyRun{tools: map[string]string{}}
 		c := &agyCodec{state: map[*worker]*agyRun{w: run}}
@@ -280,28 +290,20 @@ func TestAgyStandardRecords(t *testing.T) {
 				continue
 			}
 			r := c.record(w, l.Msg)
-			for _, e := range r.ended {
-				ended = append(ended, fmt.Sprintf("%d %s", e.Batch, e.Outcome))
-			}
 			for _, s := range r.std {
 				var v map[string]any
 				json.Unmarshal(s, &v)
 				std = append(std, v)
 			}
+			for _, e := range r.ended {
+				ended = append(ended, fmt.Sprintf("%d %s", e.Batch, e.Outcome))
+				toolsBefore = append(toolsBefore, count(std, "tool_execution_end"))
+			}
 			if r.reply != nil {
 				replies = append(replies, string(r.reply))
 			}
 		}
-		return ended, std, replies
-	}
-	count := func(std []map[string]any, typ string) int {
-		n := 0
-		for _, m := range std {
-			if m["type"] == typ {
-				n++
-			}
-		}
-		return n
+		return ended, std, replies, toolsBefore
 	}
 	find := func(std []map[string]any, f func(m map[string]any) bool) map[string]any {
 		for _, m := range std {
@@ -313,7 +315,7 @@ func TestAgyStandardRecords(t *testing.T) {
 	}
 	msg := func(m map[string]any) map[string]any { r, _ := m["message"].(map[string]any); return r }
 
-	ended, std, replies := replay("acp-queue-cancel.jsonl")
+	ended, std, replies, _ := replay("acp-queue-cancel.jsonl")
 	if !slices.Equal(ended, []string{"1 completed", "2 cancelled", "3 cancelled", "4 completed"}) {
 		t.Fatalf("ended %v", ended)
 	}
@@ -337,7 +339,7 @@ func TestAgyStandardRecords(t *testing.T) {
 		t.Fatalf("permission replies %v; want the reject option", replies)
 	}
 
-	ended, std, _ = replay("acp-background.jsonl")
+	ended, std, _, _ = replay("acp-background.jsonl")
 	if !slices.Equal(ended, []string{"1 completed"}) || count(std, "turn_end") != 3 || count(std, "agent_end") != 1 {
 		t.Fatalf("ended %v, turn_end %d, agent_end %d; want one turn of 3 model calls (it waits for its background command)",
 			ended, count(std, "turn_end"), count(std, "agent_end"))
@@ -345,5 +347,21 @@ func TestAgyStandardRecords(t *testing.T) {
 	if e := find(std, func(m map[string]any) bool { return m["type"] == "tool_execution_end" }); e == nil || e["isError"] != false ||
 		!strings.Contains(string(must(json.Marshal(e["result"]))), "BGDONE") {
 		t.Fatalf("background command end %v", e)
+	}
+
+	// A turn waits for the background command it started (10 minutes in acp-background-long) and
+	// for a timer (acp-schedule); mail that comes meanwhile is read at once, and both batches end
+	// when the command does, not when agy answers the first prompt (acp-background-mail).
+	ended, std, _, toolsBefore := replay("acp-background-mail.jsonl")
+	if !slices.Equal(ended, []string{"1 completed", "2 completed"}) || !slices.Equal(toolsBefore, []int{1, 1}) ||
+		count(std, "agent_end") != 1 {
+		t.Fatalf("ended %v after %v tool ends, agent_end %d; want both batches with the background command's end, one turn",
+			ended, toolsBefore, count(std, "agent_end"))
+	}
+	answer := slices.IndexFunc(std, func(m map[string]any) bool {
+		return strings.Contains(string(must(json.Marshal(msg(m)["content"]))), "PROMPT2")
+	})
+	if answer < 0 || count(std[:answer], "tool_execution_end") != 0 {
+		t.Fatalf("the second mail's answer at %d; want it before the background command ends", answer)
 	}
 }

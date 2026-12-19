@@ -13,7 +13,8 @@
   `piggery abort`, `model` (an agy model id such as `gemini-helium-low`) and thinking levels work on
   a live worker. A worker's piggery tools are `mcp_piggery_worker_*`; what `setup agy` installs for
   sessions does nothing in a worker. `~/.piggery/harness/agy.json` gains `args`, `env`, `model` and
-  `thinking`.
+  `thinking`. An agy turn lasts as long as the background commands and timers the worker started:
+  mail that comes meanwhile is read at once and acked when they end.
 - New (this fork): `top`, `ps` and `tail` show an agy session's context, turns and tail from its
   conversation's transcript, and `piggery audit` checks that an agy session got its role card
   (`card_missing`) and counts the skills it read.
