@@ -5,9 +5,9 @@
 - New (this fork): Antigravity CLI sessions join piggery. `piggery setup agy` adds piggery's MCP
   server, the permission rule `mcp(piggery/*)` and a hooks plugin to agy (integration agy 1); a
   session you open gets its role card and mail as system messages at the start of a turn, after
-  tool calls and before it stops, and its mail is acked at the end of the turn that got it. agy
-  sessions only: piggery starts no agy workers, and mail that comes while agy waits for you is shown
-  with your next prompt.
+  tool calls and before it stops, and its mail is acked at the end of the turn that got it. A
+  session that waits for you is woken for new mail through agy's local API (an agent message, as
+  agy's subagents reach their parent). agy sessions only: piggery starts no agy workers.
 - New (this fork): `top`, `ps` and `tail` show an agy session's context, turns and tail from its
   conversation's transcript, and `piggery audit` checks that an agy session got its role card
   (`card_missing`) and counts the skills it read.

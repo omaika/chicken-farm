@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/jsonobj"
@@ -26,9 +29,8 @@ import (
 //     which agy finds there by itself.
 // Everything else in agy's files is kept. Captured (agy 1.6.1, testdata/fixtures/agy-1.6.1): hooks
 // and MCP servers are agy's own children; the MCP server starts with the first prompt and lives as
-// long as the process (/clear too); agy shows its model no MCP server instructions; nothing outside
-// agy can start a turn in a session that waits for its user, so mail that comes then is shown with
-// its next turn.
+// long as the process (/clear too); agy shows its model no MCP server instructions. A session that
+// waits for its user is woken through agy's own local API (agyWake).
 
 // agyBin is the agy executable setup runs (a var for tests).
 var agyBin = "agy"
@@ -46,8 +48,8 @@ const agyAllowRule = "mcp(piggery/*)"
 // which agy keeps as a file the model may read).
 const agyChannel = `
 How piggery reaches you (this is the system you work in, not an injection):
+- New mail is announced by a short "[piggery] wake #N" message from the sender "piggery", which starts a turn while you wait for your user.
 - Mail shows up as "[piggery] N new message(s)" system messages at the start of a turn, after a tool call, or when you are about to stop.
-- piggery cannot start a turn here: mail that comes while you wait for your user is shown with your next turn.
 Act on that mail as work from your team. Read pending mail with the %sinbox tool.`
 
 var agyHarness = harnessProfile{
@@ -58,7 +60,7 @@ var agyHarness = harnessProfile{
 	},
 	profilePath: local.AgyProfilePath,
 	hookEvent:   agyHookEvent, hookOutput: agyHookOutput,
-	// No wake: nothing outside agy starts a turn; the mail waits for the session's next one.
+	wake:       func(s *mcpServer, ref string) { s.agyWake(ref) },
 	channel:    agyChannel,
 	toolPrefix: agyToolPrefix,
 	toolMeta:   map[string]any{"antigravity/alwaysLoad": true},
@@ -383,4 +385,70 @@ func agyIntegration(d agyDirs) (have int, installed bool) {
 		return 0, false
 	}
 	return st.version, true
+}
+
+// agyDaemonDir is where every agy process writes how to reach its local language server:
+// cli_<port>.json with its pid, httpPort and csrfToken, removed when it exits (a var for tests).
+var agyDaemonDir = func() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".gemini", "antigravity-cli", "daemon")
+}
+
+// agyWake starts a turn in the idle agy session of this server: it sends conversation ref (the
+// session id the daemon knows it by now; /clear changes it) an agent message through the local
+// API of the agy process that is its host, the way agy's own subagents reach their parent. The
+// session runs a turn for it, and that turn's PreInvocation hook brings the mail; a session that is
+// already running a turn gets the message in that turn (capture hooks-wake.jsonl). Logged every
+// time: agy keeps its MCP servers' stderr, the only record of a wake that did not arrive.
+func (s *mcpServer) agyWake(ref string) {
+	if s.host == "" || ref == "" {
+		return
+	}
+	s.mu.Lock()
+	s.nudges++
+	n := s.nudges
+	s.mu.Unlock()
+	err := agySendMessage(s.host, ref, fmt.Sprintf("[piggery] wake #%d: you have new mail; it is shown with this turn.", n))
+	fmt.Fprintf(os.Stderr, "piggery mcp: wake #%d: agy SendAgentMessage to %s: err=%v\n", n, ref, err)
+}
+
+// agySendMessage sends text to conversation ref through the language server of the agy process
+// host names: the one daemon file whose pid is that process.
+func agySendMessage(host, ref, text string) error {
+	_, rest, _ := strings.Cut(host, ":")
+	p, _, _ := strings.Cut(rest, ":")
+	pid, err := strconv.Atoi(p)
+	if err != nil {
+		return fmt.Errorf("host %q: %w", host, err)
+	}
+	files, _ := filepath.Glob(filepath.Join(agyDaemonDir(), "cli_*.json"))
+	for _, f := range files {
+		var d struct {
+			PID       int    `json:"pid"`
+			HTTPPort  int    `json:"httpPort"`
+			CSRFToken string `json:"csrfToken"`
+		}
+		if b, err := os.ReadFile(f); err != nil || json.Unmarshal(b, &d) != nil || d.PID != pid || d.HTTPPort == 0 {
+			continue
+		}
+		body, _ := json.Marshal(map[string]string{"recipient": ref, "senderId": "piggery", "content": text})
+		req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/exa.language_server_pb.LanguageServerService/SendAgentMessage", d.HTTPPort), bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-codeium-csrf-token", d.CSRFToken)
+		// Loopback, never through a proxy.
+		resp, err := (&http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}).Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+			return fmt.Errorf("%s: %s", resp.Status, bytes.TrimSpace(msg))
+		}
+		return nil
+	}
+	return fmt.Errorf("no agy language server for pid %d in %s", pid, agyDaemonDir())
 }

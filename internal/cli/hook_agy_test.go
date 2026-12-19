@@ -5,7 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -256,4 +259,62 @@ func TestMCPAgyReportsEnd(t *testing.T) {
 	if !ended {
 		t.Fatalf("no session end reported: %+v", calls())
 	}
+}
+
+// An idle agy session is woken through the local API of its own agy process (found by the pid in
+// its host, among every agy process's daemon file): an agent message to its conversation, with the
+// process's CSRF token. agy runs a turn for it whose first hook is PreInvocation 0, so the mail goes
+// with that turn (capture testdata/fixtures/agy-1.6.1/hooks-wake.jsonl).
+func TestAgyWake(t *testing.T) {
+	type got struct {
+		path, token string
+		body        map[string]string
+	}
+	calls := make(chan got, 2)
+	ls := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]string
+		json.NewDecoder(r.Body).Decode(&b)
+		calls <- got{r.URL.Path, r.Header.Get("x-codeium-csrf-token"), b}
+		io.WriteString(w, "{}")
+	}))
+	defer ls.Close()
+	_, port, _ := strings.Cut(strings.TrimPrefix(ls.URL, "http://"), ":")
+	dir := t.TempDir()
+	old := agyDaemonDir
+	agyDaemonDir = func() string { return dir }
+	t.Cleanup(func() { agyDaemonDir = old })
+	for name, body := range map[string]string{
+		"cli_1.json": `{"pid":77,"httpPort":1,"csrfToken":"another process's"}`,
+		"cli_2.json": `{"pid":4242,"httpPort":` + port + `,"csrfToken":"tok"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &mcpServer{host: "agy:4242:1", harness: "agy"}
+	s.agyWake("conv-1")
+	select {
+	case c := <-calls:
+		if c.path != "/exa.language_server_pb.LanguageServerService/SendAgentMessage" || c.token != "tok" ||
+			c.body["recipient"] != "conv-1" || c.body["senderId"] != "piggery" || !strings.HasPrefix(c.body["content"], "[piggery] wake #1:") {
+			t.Fatalf("wake sent %+v", c)
+		}
+	default:
+		t.Fatal("no wake sent")
+	}
+
+	woke := false
+	for _, r := range readAgyHooks(t, "hooks-wake.jsonl") {
+		switch {
+		case r.Event == "" && !woke:
+			woke = true
+		case woke && r.Event != "":
+			in := agyInput(t, r)
+			if a, ok := agyHookEvent(r.Event, in); !ok || a.Event != core.HarnessTurnStart {
+				t.Fatalf("after a wake of an idle session: %s %d maps to %+v", r.Event, in.InvocationNum, a)
+			}
+			return
+		}
+	}
+	t.Fatal("capture has no woken turn")
 }
