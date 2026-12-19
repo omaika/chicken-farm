@@ -88,6 +88,12 @@ the capture plugin's hooks logged during one of these runs (`{"hook", "parent", 
   server named `piggery_worker` next to a config server `piggery` keeps `mcp_piggery_worker_ping`
   (`acp-mcp-worker.jsonl`).
 - The hooks of agy's plugins run in `agy acp` as in a session (`acp-hooks.jsonl`).
+
+`tui-first-turn.txt` is the TUI's first turn in a new process, with a stub MCP server: the turn has no
+MCP tool, whether the server is in `.agents/mcp_config.json` or a plugin, answers at once or after
+2 s, a `SessionStart` hook waits 5 s, or a shell command runs first in the turn; `call_mcp_tool` is
+missing too. The server starts with the prompt (and with `SessionStart`). After `/clear`, the new
+conversation's first turn has the tool.
 - `agy acp` exits soon after its stdin closes (about 1.4 s). `--include-default-customizations=false`
   still loads the config's MCP servers and plugins.
 
