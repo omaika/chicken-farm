@@ -89,7 +89,7 @@ func (e *env) setup(args []string) error {
 		{local.OmpProfilePath(e.dir), "omp workers", local.DefaultOmpProfile},
 		{local.DshProfilePath(e.dir), "dsh workers", local.DefaultDshProfile},
 		{local.OpencodeProfilePath(e.dir), "opencode workers", local.DefaultOpencodeProfile},
-		{local.AgyProfilePath(e.dir), "Antigravity CLI sessions", local.DefaultAgyProfile},
+		{local.AgyProfilePath(e.dir), "agy workers", local.DefaultAgyProfile},
 	} {
 		if w, err := writeJSON(p.path, p.def, *force); err != nil {
 			return err

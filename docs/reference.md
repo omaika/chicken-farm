@@ -10,7 +10,7 @@ you (admin, read from `~/.piggery/admin.token`) and start the daemon if it is no
 
 | Command | What it does |
 |---|---|
-| `setup [pi\|claude\|codex\|omp\|dsh\|opencode\|paseo]` | Add piggery to a harness (alone: write missing profiles, templates and config keys, and show where each harness stands) |
+| `setup [pi\|claude\|codex\|omp\|dsh\|opencode\|agy\|paseo]` | Add piggery to a harness (alone: write missing profiles, templates and config keys, and show where each harness stands) |
 | `setup --outdated` | Update every installed integration that is outdated (pi, omp, dsh, opencode, claude, codex, paseo): runs `setup <harness>` for each and says what to do after (reopen Codex sessions, reload the Paseo app); not installed ones are untouched; `piggery integrations are up to date` when nothing is; exit 1 if an update failed (the others still run) |
 | `setup notify [add\|remove <desktop\|herdr\|ntfy:TOPIC>] [--force]` | The notify hooks in `hooks/notify.d/`: alone, lists them and what each target needs on PATH (`jq` for all; `osascript` or `terminal-notifier`, `notify-send`, `herdr`, `curl`); `add` writes one script (mode 0700, a `# written by piggery setup notify add <target>` marker on its second line; `ntfy:<topic>` is the file `ntfy-<topic>`); `remove` deletes only a file with that marker. A file you wrote is left alone (exit 1); `add --force` replaces it |
 | `setup remove <harness>` | Take out exactly what `setup` added; `--ext PATH` (setup pi) uses a checkout's extension |
@@ -68,7 +68,7 @@ Environment: `PIGGERY_DISABLED=1` makes an adapter inert (a session that must no
 
 | Key | Default | Meaning |
 |---|---|---|
-| `harness` | `pi` | Harness of a worker whose role and founding session name none: `pi`, `claude`, `codex`, `omp`, `dsh`, `opencode` |
+| `harness` | `pi` | Harness of a worker whose role and founding session name none: `pi`, `claude`, `codex`, `omp`, `dsh`, `opencode`, `agy` |
 | `gc.closed_after` | `14d` | Delete (after archiving) a team closed, or a solo session gone, longer than this: `14d`, `36h`, or `off`; the same run (at daemon start, then periodically) cuts the run logs of workers gone over 7 days, as `gc` does. `off` turns both off |
 | `gc.archive_keep` | `30d` | Delete gc archives older than this, or `off`; also for a manual gc |
 | `audit.every` | `30m` | How often the daemon runs the problem checks of `piggery audit` (not the count of skill reads) on the open teams (the first run 2 min after it starts) and tells each new problem as a notice of kind `audit`: a duration of at least `1m` (`30m`, `2h`), or `off`, which leaves `piggery audit` by hand |
@@ -89,8 +89,8 @@ resume. Missing keys are added with their defaults; `setup --force` writes the d
 
 | Key | In | Default | Meaning |
 |---|---|---|---|
-| `cmd`, `args` | all | the harness's command (`pi --mode rpc -e <extension>`, `claude`, `codex`, `omp --mode rpc`, `dsh`, `opencode`) | What runs; dsh can be `npx` with `["-y", "@deepseek-ai/dsh@<version>"]` |
-| `env` | claude, codex, dsh, opencode | `[]` | Extra `KEY=VALUE` for the worker. `KEY=keyring:<name>` takes the value from the OS keyring (service `<name>`, account `piggery`; store it with `piggery secret set <name>`) when the worker starts; a missing or unreadable secret fails the start |
+| `cmd`, `args` | all | the harness's command (`pi --mode rpc -e <extension>`, `claude`, `codex`, `omp --mode rpc`, `dsh`, `opencode`, `agy`) | What runs; dsh can be `npx` with `["-y", "@deepseek-ai/dsh@<version>"]`; agy's `args` go after `acp` |
+| `env` | claude, codex, dsh, opencode, agy | `[]` | Extra `KEY=VALUE` for the worker. `KEY=keyring:<name>` takes the value from the OS keyring (service `<name>`, account `piggery`; store it with `piggery secret set <name>`) when the worker starts; a missing or unreadable secret fails the start |
 | `model`, `thinking` | all | `inherit` | The worker's model and thinking level, in the harness's own names and levels, passed as written; `inherit` goes on down the chain (role `spawn.model`, this file, the founding session's model, the harness default) |
 | `blacklist` | all | `[]` | What a worker must not load from your own setup: packages, extensions and MCP servers (pi, omp, claude, codex), rows of your dsh setup, or MCP servers (keys of `mcp`) of your opencode config. piggery's own copies and `pi-peer` are always left out |
 | `disallowed_tools` | claude | Claude's own tools that reach you or start agents outside piggery | A role gets one back with `spawn.allow_tools` |
@@ -237,12 +237,19 @@ and the harness's error text (cut to one line; a JSON API error as `type: messag
   once trusted. Workers use the Codex home of the daemon (`$CODEX_HOME`, else `$HOME/.codex`): a daemon
   started with another `HOME` has no login there and the first turn fails with 401. A worker's
   `request_user_input` goes unanswered and ends the turn.
-- **Antigravity CLI (`agy`)**: sessions only; piggery starts no agy workers: workers of a team an agy
-  session founded run on their role's `spawn.harness`, else the default `harness`. `piggery setup agy` adds piggery's MCP server to agy's
+- **Antigravity CLI (`agy`)**: workers run `agy acp` (the Agent Client Protocol) with your agy login
+  and setup, without permission prompts (`--dangerously-skip-permissions`). The role card is added to
+  agy's system prompt, and each batch of mail is one prompt; one that comes during a turn joins it.
+  piggery's MCP server is the worker session's own, named `piggery_worker`: a worker's tools are
+  `mcp_piggery_worker_send`, `mcp_piggery_worker_inbox`, …, and the `piggery` server and hooks that
+  `setup agy` installs for sessions do nothing in a worker. `model` is an agy model id (`agy models`:
+  `gemini-helium-low`, …; an id names a thinking level too), `thinking` one of `low`, `medium`,
+  `high`, `xhigh`. Sessions: `piggery setup agy` adds piggery's MCP server to agy's
   global MCP config (`agy mcp add piggery`), the rule `mcp(piggery/*)` to `permissions.allow` in
   `~/.gemini/antigravity-cli/settings.json` (without it a headless `agy -p` refuses piggery's tools)
   and a hooks-only plugin in `~/.gemini/config/plugins/piggery`. The model sees piggery's tools as
-  `mcp_piggery_send`, `mcp_piggery_inbox`, … and gets its role card and mail as system messages at
+  `mcp_piggery_send`, `mcp_piggery_inbox`, … (in the TUI from a new session's second prompt: agy
+  starts its MCP servers with the first and that turn does not wait for them) and gets its role card and mail as system messages at
   the start of a turn, after a round of tool calls and when it is about to stop. A session that
   waits for you is woken by a short `[piggery] wake #N` message from the sender `piggery`, which
   piggery's MCP server sends through the local API of its agy process (the one in

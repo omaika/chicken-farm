@@ -17,6 +17,7 @@ import (
 
 	piext "github.com/sting8k/piggery/extensions/pi"
 	"github.com/sting8k/piggery/internal/core"
+	"github.com/sting8k/piggery/internal/driver/local"
 	"github.com/sting8k/piggery/internal/platform"
 	"github.com/sting8k/piggery/internal/proto"
 )
@@ -71,8 +72,11 @@ type mcpServer struct {
 	parent            *mcpServer // a session's server under a shared app-server: its output is the parent's
 	sessions          map[string]*mcpServer
 	ref, sock, sockTk string // CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_MESSAGING_SOCKET/_TOKEN
-	out               io.Writer
-	outMu             sync.Mutex
+	// driverPrefix: a worker's server its driver gave it, with how the harness names its tools
+	// (local.ToolPrefixEnv; "" none).
+	driverPrefix string
+	out          io.Writer
+	outMu        sync.Mutex
 
 	mu        sync.Mutex
 	conn      *daemonConn
@@ -92,6 +96,9 @@ func (e *env) mcp(args []string) error {
 		dir: e.dir, id: os.Getenv("PIGGERY_ID"), token: os.Getenv("PIGGERY_TOKEN"), run: os.Getenv("PIGGERY_RUN_ID"),
 		ref: os.Getenv("CLAUDE_CODE_SESSION_ID"), sock: os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"),
 		sockTk: os.Getenv("CLAUDE_CODE_MESSAGING_TOKEN"), out: e.stdout, ready: make(chan struct{}),
+	}
+	if s.id != "" {
+		s.driverPrefix = os.Getenv(local.ToolPrefixEnv)
 	}
 	if s.id == "" && s.token == "" {
 		if os.Getenv("PIGGERY_DISABLED") == "1" {
@@ -117,6 +124,12 @@ func (e *env) mcp(args []string) error {
 	}
 	s.harness = s.profile().name
 	s.dropForeignEnv()
+	if s.host == "" && s.profile().workerMailByDriver && s.driverPrefix == "" {
+		// The harness's own config started this server in a worker (agy: the global "piggery" of
+		// `piggery setup agy`); the worker's is the one its driver gave it. No tools, no identity.
+		s.readyOnce.Do(func() { close(s.ready) })
+		return s.serve(os.Stdin)
+	}
 	go s.keepConnected()
 	if s.host != "" && s.harness == "claude" {
 		done := make(chan struct{})
@@ -436,12 +449,17 @@ func (s *mcpServer) channel() string {
 }
 
 // profile is the harness this server serves; one it cannot tell (no session host found) is
-// Claude's, the harness piggery mcp was first made for.
+// Claude's, the harness piggery mcp was first made for. A driver's server names its tools as its
+// driver says.
 func (s *mcpServer) profile() harnessProfile {
-	if h, ok := harnessNamed(s.harness); ok && h.channel != "" {
-		return h
+	h, ok := harnessNamed(s.harness)
+	if !ok || h.channel == "" {
+		h = claudeHarness
 	}
-	return claudeHarness
+	if s.driverPrefix != "" {
+		h.toolPrefix = s.driverPrefix
+	}
+	return h
 }
 
 // protocolNote says what to do when the daemon speaks another protocol version than this adapter

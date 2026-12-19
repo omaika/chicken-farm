@@ -42,9 +42,9 @@ type harnessProfile struct {
 	// endOnExit: the harness has no hook for the end of a session; piggery mcp reports it when the
 	// harness closes it.
 	endOnExit bool
-	// noWorkers: piggery starts no workers of this harness (sessions only); its profile names only
-	// its cmd and tested versions.
-	noWorkers bool
+	// workerMailByDriver: the runtime driver gives this harness's workers their mail (core.CapDeliver)
+	// and its hooks, which the Human's setup also runs in a worker, do nothing there.
+	workerMailByDriver bool
 }
 
 // prefix is how h's model names piggery mcp's tools.

@@ -19,7 +19,7 @@ import (
 	"github.com/sting8k/piggery/internal/jsonobj"
 )
 
-// Antigravity CLI (agy): sessions the Human opens, no workers. `piggery setup agy` adds
+// Antigravity CLI (agy): the sessions the Human opens. `piggery setup agy` adds
 //   - piggery's MCP server "piggery" to agy's global MCP config (`agy mcp add`): agy names a global
 //     server's tools mcp_piggery_<tool>, and piggery mcp marks each one always loaded, so the
 //     model has them as tools of its own (a plugin's server would be mcp_<plugin>_<server>_<tool>);
@@ -30,7 +30,8 @@ import (
 // Everything else in agy's files is kept. Captured (agy 1.6.1, testdata/fixtures/agy-1.6.1): hooks
 // and MCP servers are agy's own children; the MCP server starts with the first prompt and lives as
 // long as the process (/clear too); agy shows its model no MCP server instructions. A session that
-// waits for its user is woken through agy's own local API (agyWake).
+// waits for its user is woken through agy's own local API (agyWake). Workers are the agy driver's
+// (internal/driver/local/agy.go), which gives them their mail itself: these hooks do nothing in one.
 
 // agyBin is the agy executable setup runs (a var for tests).
 var agyBin = "agy"
@@ -64,7 +65,7 @@ var agyHarness = harnessProfile{
 	channel:    agyChannel,
 	toolPrefix: agyToolPrefix,
 	toolMeta:   map[string]any{"antigravity/alwaysLoad": true},
-	cardByHook: true, turnKeys: true, turnsByHooks: true, endOnExit: true, noWorkers: true,
+	cardByHook: true, turnKeys: true, turnsByHooks: true, endOnExit: true, workerMailByDriver: true,
 }
 
 // agyDirs are the places agy reads: cfg its global customization root (mcp_config.json,
