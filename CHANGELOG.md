@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Built with Go 1.26.12, which fixes vulnerabilities in `net/http` (GO-2026-7049, GO-2026-7051,
+  GO-2026-7052) that affect Go 1.26.11.
 - New (this fork): machine slots keep several teams from overloading the machine at once. `slots:
   {android: 3, ios: 3, e2e: 4}` in `config.yaml` and `piggery slot run <slot> -- <command>` run up
   to that many commands at a time, as the machine's load allows: a slot always runs one, a further
